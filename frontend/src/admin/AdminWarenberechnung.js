@@ -66,7 +66,7 @@ const AdminWarenberechnung = () => {
   const [pendingRoundedPrice, setPendingRoundedPrice] = useState(null);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
-  const [exportCategories, setExportCategories] = useState(['seife', 'werkstuck', 'schmuck']);
+  const [exportCategories, setExportCategories] = useState(['seife', 'werkstuck', 'schmuck', 'serviceleistungen']);
   const [exportLayout, setExportLayout] = useState('a5');
   const [exportType, setExportType] = useState('both');
   const [productSearch, setProductSearch] = useState('');
@@ -755,6 +755,15 @@ const AdminWarenberechnung = () => {
               />
             )}
             label="Schmuck"
+          />
+          <FormControlLabel
+            control={(
+              <Checkbox
+                checked={exportCategories.includes('serviceleistungen')}
+                onChange={() => handleExportCategoryToggle('serviceleistungen')}
+              />
+            )}
+            label="Service & Leistungen"
           />
         </FormGroup>
 

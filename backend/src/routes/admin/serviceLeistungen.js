@@ -14,6 +14,9 @@ const normalizeServiceType = (rawType) => {
   if (value === 'plotterarbeiten') {
     return 'plotterarbeiten';
   }
+  if (value === 'kerzenzubehoer' || value === 'kerzenzubehör') {
+    return 'kerzenzubehoer';
+  }
   return 'standard';
 };
 

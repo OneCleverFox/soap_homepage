@@ -123,15 +123,24 @@ const StyledPaper = styled(Paper)(({ theme }) => ({
   }
 }));
 
-const SERVICE_CATEGORY_ORDER = ['standard', 'plotterarbeiten'];
+const SERVICE_CATEGORY_ORDER = ['standard', 'plotterarbeiten', 'kerzenzubehoer'];
 const SERVICE_CATEGORY_LABELS = {
   standard: '🛠️ Leistungen',
   plotterarbeiten: '✂️ Plotterarbeiten',
+  kerzenzubehoer: '🕯️ Kerzenzubehör',
   inactive: '🗄️ Inaktive Leistungen'
 };
 
-const normalizeServiceType = (value) =>
-  String(value || '').toLowerCase() === 'plotterarbeiten' ? 'plotterarbeiten' : 'standard';
+const normalizeServiceType = (value) => {
+  const normalized = String(value || '').toLowerCase();
+  if (normalized === 'plotterarbeiten') {
+    return 'plotterarbeiten';
+  }
+  if (normalized === 'kerzenzubehoer' || normalized === 'kerzenzubehör') {
+    return 'kerzenzubehoer';
+  }
+  return 'standard';
+};
 
 const isPlotterService = (serviceEntry) => normalizeServiceType(serviceEntry?.serviceType) === 'plotterarbeiten';
 
@@ -145,13 +154,15 @@ const ServiceCatalog = ({
   const [expandedCategories, setExpandedCategories] = useState({
     standard: true,
     plotterarbeiten: true,
+    kerzenzubehoer: true,
     inactive: false
   });
 
   const groupedServices = useMemo(() => {
     const groups = {
       standard: { active: [], inactive: [] },
-      plotterarbeiten: { active: [], inactive: [] }
+      plotterarbeiten: { active: [], inactive: [] },
+      kerzenzubehoer: { active: [], inactive: [] }
     };
 
     services.forEach((service) => {
@@ -261,7 +272,7 @@ const ServiceCatalog = ({
                 fontWeight: 'bold'
               }}
             >
-              💵 {Number(service.defaultPrice || 0).toFixed(2)}€
+              💵 {Number(service.defaultPrice || 0).toFixed(2)}€{service.unit ? ` / ${service.unit}` : ''}
             </Typography>
             {service.sku ? (
               <Typography
@@ -348,11 +359,23 @@ const ServiceCatalog = ({
         <AccordionSummary
           expandIcon={<ExpandMoreIcon />}
           sx={{
-            backgroundColor: isInactive ? '#fffbf0' : category === 'plotterarbeiten' ? '#e3f2fd' : '#e8f5e9',
+            backgroundColor: isInactive
+              ? '#fffbf0'
+              : category === 'plotterarbeiten'
+                ? '#e3f2fd'
+                : category === 'kerzenzubehoer'
+                  ? '#fff8e1'
+                  : '#e8f5e9',
             borderBottom: expandedCategories[expandKey] ? '1px solid #e0e0e0' : 'none',
             minHeight: isMobile ? 48 : 56,
             '&:hover': {
-              backgroundColor: isInactive ? '#fffaf5' : category === 'plotterarbeiten' ? '#e8f4ff' : '#e0f2f1'
+              backgroundColor: isInactive
+                ? '#fffaf5'
+                : category === 'plotterarbeiten'
+                  ? '#e8f4ff'
+                  : category === 'kerzenzubehoer'
+                    ? '#fff3cd'
+                    : '#e0f2f1'
             },
             transition: 'background-color 0.2s ease'
           }}
@@ -1346,7 +1369,7 @@ const CreateInvoice = () => {
               >
                 {selectedServiceLeistung.name}
                 {!isPlotterService(selectedServiceLeistung) && selectedServiceLeistung.defaultPrice != null
-                  ? ` - ${Number(selectedServiceLeistung.defaultPrice).toFixed(2)} €`
+                  ? ` - ${Number(selectedServiceLeistung.defaultPrice).toFixed(2)} €${selectedServiceLeistung.unit ? ` / ${selectedServiceLeistung.unit}` : ''}`
                   : ''}
               </Alert>
             ) : null}

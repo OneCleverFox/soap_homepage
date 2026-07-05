@@ -1,5 +1,6 @@
 const express = require('express');
 const Portfolio = require('../../models/Portfolio');
+const ServiceLeistung = require('../../models/ServiceLeistung');
 const Giessform = require('../../models/Giessform');
 const Warenberechnung = require('../../models/Warenberechnung');
 const { optimizeMainImage } = require('../../middleware/imageOptimization');
@@ -14,6 +15,17 @@ const PDFDocument = require('pdfkit');
 const ExcelJS = require('exceljs');
 
 const router = express.Router();
+
+const mapServiceTypeLabel = (serviceType) => {
+  const normalized = String(serviceType || '').toLowerCase();
+  if (normalized === 'plotterarbeiten') {
+    return 'Plotterarbeiten';
+  }
+  if (normalized === 'kerzenzubehoer' || normalized === 'kerzenzubehör') {
+    return 'Kerzenzubehör';
+  }
+  return 'Leistung';
+};
 
 // Public-Portfolio-Cache invalidieren, damit /api/portfolio/with-prices sofort neue Daten liefert
 function invalidatePublicPortfolioCache(reason = 'admin update') {
@@ -179,13 +191,15 @@ router.get('/', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-price-list', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
-      schmuck: 'Schmuck'
+      schmuck: 'Schmuck',
+      serviceleistungen: 'Service & Leistungen',
+      kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -200,24 +214,55 @@ router.post('/export-price-list', async (req, res) => {
       ? categories
       : [...categoryOrder];
 
+    const includeServiceLeistungen =
+      effectiveCategories.includes('serviceleistungen') ||
+      effectiveCategories.includes('kerzenzubehoer');
+    const serviceTypeFilter =
+      effectiveCategories.includes('kerzenzubehoer') && !effectiveCategories.includes('serviceleistungen')
+        ? { serviceType: 'kerzenzubehoer' }
+        : {};
+
+    const portfolioCategories = effectiveCategories.filter(
+      (category) => category !== 'serviceleistungen' && category !== 'kerzenzubehoer'
+    );
+
     const filter = {};
-    if (effectiveCategories.length < validCategories.size) {
-      filter.kategorie = { $in: effectiveCategories };
+    if (portfolioCategories.length > 0 && portfolioCategories.length < 3) {
+      filter.kategorie = { $in: portfolioCategories };
     }
 
-    const products = await Portfolio.find(filter)
+    const products = portfolioCategories.length > 0
+      ? await Portfolio.find(filter)
       .select('name preis kategorie article_number')
       .sort({ name: 1 })
-      .lean();
+      .lean()
+      : [];
+
+    const serviceLeistungen = includeServiceLeistungen
+      ? await ServiceLeistung.find({
+        ...serviceTypeFilter,
+        isActive: true
+      })
+        .select('name defaultPrice sku serviceType sortOrder')
+        .sort({ sortOrder: 1, name: 1 })
+        .lean()
+      : [];
 
     const groupedProducts = categoryOrder
       .filter((category) => effectiveCategories.includes(category))
       .map((category) => ({
         key: category,
         label: categoryLabels[category] || category,
-        items: products
-          .filter((product) => product.kategorie === category)
-          .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de'))
+        items: category === 'serviceleistungen' || category === 'kerzenzubehoer'
+          ? serviceLeistungen.map((entry) => ({
+            article_number: entry.sku || '',
+            name: `${entry.name || ''}${mapServiceTypeLabel(entry.serviceType) ? ` (${mapServiceTypeLabel(entry.serviceType)})` : ''}`,
+            preis: Number(entry.defaultPrice) || 0,
+            kategorie: category
+          }))
+          : products
+            .filter((product) => product.kategorie === category)
+            .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de'))
       }))
       .filter((group) => group.items.length > 0);
 
@@ -366,13 +411,15 @@ router.post('/export-price-list', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-margin-report', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
-      schmuck: 'Schmuck'
+      schmuck: 'Schmuck',
+      serviceleistungen: 'Service & Leistungen',
+      kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -386,24 +433,50 @@ router.post('/export-margin-report', async (req, res) => {
       ? categories
       : [...categoryOrder];
 
+    const includeServiceLeistungen =
+      effectiveCategories.includes('serviceleistungen') ||
+      effectiveCategories.includes('kerzenzubehoer');
+    const serviceTypeFilter =
+      effectiveCategories.includes('kerzenzubehoer') && !effectiveCategories.includes('serviceleistungen')
+        ? { serviceType: 'kerzenzubehoer' }
+        : {};
+
+    const portfolioCategories = effectiveCategories.filter(
+      (category) => category !== 'serviceleistungen' && category !== 'kerzenzubehoer'
+    );
+
     const filter = {};
-    if (effectiveCategories.length < validCategories.size) {
-      filter.kategorie = { $in: effectiveCategories };
+    if (portfolioCategories.length > 0 && portfolioCategories.length < 3) {
+      filter.kategorie = { $in: portfolioCategories };
     }
 
-    const products = await Portfolio.find(filter)
+    const products = portfolioCategories.length > 0
+      ? await Portfolio.find(filter)
       .select('_id name preis kategorie article_number')
       .sort({ kategorie: 1, name: 1 })
-      .lean();
+      .lean()
+      : [];
+
+    const serviceLeistungen = includeServiceLeistungen
+      ? await ServiceLeistung.find({
+        ...serviceTypeFilter,
+        isActive: true
+      })
+        .select('name defaultPrice sku serviceType sortOrder')
+        .sort({ sortOrder: 1, name: 1 })
+        .lean()
+      : [];
 
     const productIds = products.map((product) => product._id);
-    const calculations = await Warenberechnung.find({
-      portfolioProdukt: { $in: productIds }
-    })
-      .select(
-        'portfolioProdukt kategorie rohseifeKosten rohseife2Kosten duftoelKosten verpackungKosten zusatzinhaltsstoffeKostenGesamt giesswerkstoffKosten giesszusatzstoffeKostenGesamt giessformKosten vkPreis vkPreisGerundet zwischensummeEK'
-      )
-      .lean();
+    const calculations = productIds.length > 0
+      ? await Warenberechnung.find({
+        portfolioProdukt: { $in: productIds }
+      })
+        .select(
+          'portfolioProdukt kategorie rohseifeKosten rohseife2Kosten duftoelKosten verpackungKosten zusatzinhaltsstoffeKostenGesamt giesswerkstoffKosten giesszusatzstoffeKostenGesamt giessformKosten vkPreis vkPreisGerundet zwischensummeEK'
+        )
+        .lean()
+      : [];
 
     const calculationByProductId = new Map(
       calculations.map((calc) => [String(calc.portfolioProdukt), calc])
@@ -429,7 +502,7 @@ router.post('/export-margin-report', async (req, res) => {
       );
     };
 
-    const rows = products.map((product) => {
+    const productRows = products.map((product) => {
       const calc = calculationByProductId.get(String(product._id));
       const ekMaterial = getEkMaterial(calc, product.kategorie);
       const vkPreis = Number(product.preis) || Number(calc?.vkPreisGerundet) || Number(calc?.vkPreis) || 0;
@@ -446,6 +519,21 @@ router.post('/export-margin-report', async (req, res) => {
         margeProzent
       };
     });
+
+    const serviceRows = serviceLeistungen.map((entry) => {
+      const vkPreis = Number(entry.defaultPrice) || 0;
+      return {
+        articleNumber: entry.sku || '',
+        name: `${entry.name || ''}${mapServiceTypeLabel(entry.serviceType) ? ` (${mapServiceTypeLabel(entry.serviceType)})` : ''}`,
+        category: effectiveCategories.includes('serviceleistungen') ? 'serviceleistungen' : 'kerzenzubehoer',
+        ekMaterial: 0,
+        vkPreis,
+        margeEuro: vkPreis,
+        margeProzent: 0
+      };
+    });
+
+    const rows = [...productRows, ...serviceRows];
 
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Margenreport');

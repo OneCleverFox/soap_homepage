@@ -22,7 +22,7 @@ const serviceLeistungSchema = new mongoose.Schema(
     serviceType: {
       type: String,
       // Legacy-Werte bleiben erlaubt, werden aber beim Speichern auf 'standard' normalisiert.
-      enum: ['standard', 'service', 'leistung', 'geschenkservice', 'plotterarbeiten'],
+      enum: ['standard', 'service', 'leistung', 'geschenkservice', 'plotterarbeiten', 'kerzenzubehoer'],
       default: 'standard'
     },
     unit: {

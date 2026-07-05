@@ -62,8 +62,11 @@ const INITIAL_FORM = {
 
 const SERVICE_TYPE_OPTIONS = [
   { value: 'standard', label: 'Leistung' },
-  { value: 'plotterarbeiten', label: 'Plotterarbeiten' }
+  { value: 'plotterarbeiten', label: 'Plotterarbeiten' },
+  { value: 'kerzenzubehoer', label: 'Kerzenzubehör' }
 ];
+
+const KERZENZUBEHOER_UNIT_PRESETS = ['50 g Packung', '100 g Packung', '250 g Packung', 'Stück', 'Packung'];
 
 const formatCurrency = (amount) =>
   new Intl.NumberFormat('de-DE', {
@@ -72,7 +75,16 @@ const formatCurrency = (amount) =>
   }).format(Number(amount || 0));
 
 const normalizeServiceType = (value) =>
-  String(value || '').toLowerCase() === 'plotterarbeiten' ? 'plotterarbeiten' : 'standard';
+  (() => {
+    const normalized = String(value || '').toLowerCase();
+    if (normalized === 'plotterarbeiten') {
+      return 'plotterarbeiten';
+    }
+    if (normalized === 'kerzenzubehoer' || normalized === 'kerzenzubehör') {
+      return 'kerzenzubehoer';
+    }
+    return 'standard';
+  })();
 
 const AdminServiceLeistungen = () => {
   const [entries, setEntries] = useState([]);
@@ -100,10 +112,19 @@ const AdminServiceLeistungen = () => {
         }
       );
 
-      const data = await response.json();
+      const rawBody = await response.text();
+      let data = null;
+      try {
+        data = rawBody ? JSON.parse(rawBody) : null;
+      } catch {
+        data = null;
+      }
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Service & Leistungen konnten nicht geladen werden.');
+        const fallbackMessage = !response.ok && rawBody?.toLowerCase().includes('proxy error')
+          ? 'Backend nicht erreichbar. Bitte Backend-Server starten.'
+          : 'Service & Leistungen konnten nicht geladen werden.';
+        throw new Error(data?.message || fallbackMessage);
       }
 
       setEntries(data.data || []);
@@ -268,6 +289,79 @@ const AdminServiceLeistungen = () => {
     [loadEntries]
   );
 
+  const handleCreateKerzenzubehoerDefaults = useCallback(async () => {
+    const defaults = [
+      {
+        name: 'Kerzenwachs Granulat',
+        description: 'Granulat für Kerzenherstellung (50 g Packung)',
+        serviceType: 'kerzenzubehoer',
+        unit: '50 g Packung',
+        defaultPrice: 0,
+        taxRate: 19,
+        invoiceNote: '',
+        sortOrder: 10,
+        isActive: true
+      },
+      {
+        name: 'Dochte',
+        description: 'Kerzendochte in verschiedenen Größen',
+        serviceType: 'kerzenzubehoer',
+        unit: 'Stück',
+        defaultPrice: 0,
+        taxRate: 19,
+        invoiceNote: '',
+        sortOrder: 20,
+        isActive: true
+      },
+      {
+        name: 'Teelichter',
+        description: 'Teelichter als Zubehör oder Nachfüllartikel',
+        serviceType: 'kerzenzubehoer',
+        unit: 'Packung',
+        defaultPrice: 0,
+        taxRate: 19,
+        invoiceNote: '',
+        sortOrder: 30,
+        isActive: true
+      }
+    ];
+
+    const existingNames = new Set(entries.map((entry) => String(entry.name || '').trim().toLowerCase()));
+    const toCreate = defaults.filter((entry) => !existingNames.has(entry.name.toLowerCase()));
+
+    if (toCreate.length === 0) {
+      toast('Kerzenzubehör-Einträge sind bereits vorhanden.', { icon: 'ℹ️' });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      for (const payload of toCreate) {
+        const response = await fetch(`${API_BASE_URL}/admin/service-leistungen`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('token')}`
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || `Eintrag "${payload.name}" konnte nicht angelegt werden.`);
+        }
+      }
+
+      toast.success(`${toCreate.length} Kerzenzubehör-Einträge angelegt.`);
+      loadEntries();
+    } catch (seedError) {
+      console.error('Fehler beim Anlegen der Kerzenzubehör-Einträge:', seedError);
+      toast.error(seedError.message || 'Kerzenzubehör-Einträge konnten nicht angelegt werden.');
+    } finally {
+      setSaving(false);
+    }
+  }, [entries, loadEntries]);
+
   return (
     <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 } }}>
       <Stack spacing={2.5}>
@@ -295,6 +389,14 @@ const AdminServiceLeistungen = () => {
           </Grid>
           <Grid item xs={12} sm={8} md={9}>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent={{ sm: 'flex-end' }}>
+              <Button
+                variant="outlined"
+                color="secondary"
+                onClick={handleCreateKerzenzubehoerDefaults}
+                disabled={saving}
+              >
+                Kerzenzubehör-Set
+              </Button>
               <Button variant="outlined" startIcon={<RefreshIcon />} onClick={loadEntries}>
                 Aktualisieren
               </Button>
@@ -387,7 +489,9 @@ const AdminServiceLeistungen = () => {
                             color={
                               normalizeServiceType(entry.serviceType) === 'plotterarbeiten'
                                 ? 'primary'
-                                : 'default'
+                                : normalizeServiceType(entry.serviceType) === 'kerzenzubehoer'
+                                  ? 'secondary'
+                                  : 'default'
                             }
                           />
                           {normalizeServiceType(entry.serviceType) === 'plotterarbeiten' ? (
@@ -449,7 +553,17 @@ const AdminServiceLeistungen = () => {
                   labelId="service-type-label"
                   label="Typ"
                   value={form.serviceType}
-                  onChange={(event) => handleFormChange('serviceType', event.target.value)}
+                  onChange={(event) => {
+                    const nextType = event.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      serviceType: nextType,
+                      unit:
+                        nextType === 'kerzenzubehoer' && (!prev.unit || prev.unit === 'Stück' || prev.unit === 'kg')
+                          ? '50 g Packung'
+                          : prev.unit
+                    }));
+                  }}
                 >
                   {SERVICE_TYPE_OPTIONS.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -483,7 +597,25 @@ const AdminServiceLeistungen = () => {
                 label="Einheit"
                 value={form.unit}
                 onChange={(event) => handleFormChange('unit', event.target.value)}
+                helperText={
+                  form.serviceType === 'kerzenzubehoer'
+                    ? 'Für Kerzenwachs z. B. "50 g Packung" verwenden'
+                    : ''
+                }
               />
+              {form.serviceType === 'kerzenzubehoer' ? (
+                <Stack direction="row" spacing={0.5} sx={{ mt: 0.75, flexWrap: 'wrap', rowGap: 0.5 }}>
+                  {KERZENZUBEHOER_UNIT_PRESETS.map((preset) => (
+                    <Chip
+                      key={preset}
+                      size="small"
+                      label={preset}
+                      color={form.unit === preset ? 'secondary' : 'default'}
+                      onClick={() => handleFormChange('unit', preset)}
+                    />
+                  ))}
+                </Stack>
+              ) : null}
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField
