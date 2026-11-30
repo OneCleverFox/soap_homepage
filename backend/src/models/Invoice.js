@@ -29,9 +29,9 @@ const invoiceSchema = new mongoose.Schema({
       firstName: { type: String },
       lastName: { type: String },
       company: { type: String },
-      street: { type: String, required: true },
-      postalCode: { type: String, required: true },
-      city: { type: String, required: true },
+      street: { type: String, required: function() { return this.source !== 'market'; } },
+      postalCode: { type: String, required: function() { return this.source !== 'market'; } },
+      city: { type: String, required: function() { return this.source !== 'market'; } },
       country: { type: String, default: 'Deutschland' },
       email: { type: String },
       phone: { type: String }
@@ -123,6 +123,12 @@ const invoiceSchema = new mongoose.Schema({
     trim: true,
     default: 'manual'
   },
+  marketAttachment: {
+    name: String,
+    data: { type: Buffer, select: false }
+  },
+  marketRequestId: { type: String, unique: true, sparse: true },
+  marketFingerprint: { type: String, select: false },
   
   // Template das verwendet wurde
   template: {
@@ -206,10 +212,9 @@ invoiceSchema.statics.getNextInvoiceNumber = async function(year) {
   
   while (attempts < maxAttempts) {
     try {
-      // Finde alle existierenden Rechnungsnummern für das Jahr, sortiert
-      const existingInvoices = await this.find({
-        invoiceNumber: new RegExp(`^${currentYear}-`)
-      }).sort({ sequenceNumber: 1 }).select('sequenceNumber invoiceNumber');
+      // sequenceNumber ist jahrübergreifend eindeutig.
+      const existingInvoices = await this.find({})
+        .sort({ sequenceNumber: 1 }).select('sequenceNumber invoiceNumber');
       
       const existingNumbers = existingInvoices.map(inv => inv.sequenceNumber);
       

@@ -5,6 +5,7 @@ import {
 	Button,
 	Card,
 	CardContent,
+	Checkbox,
 	Chip,
 	CircularProgress,
 	Container,
@@ -13,6 +14,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	Divider,
+	FormControlLabel,
 	Grid,
 	IconButton,
 	MenuItem,
@@ -33,6 +35,7 @@ import {
 	Add as AddIcon,
 	AutoAwesome as AutoAwesomeIcon,
 	Delete as DeleteIcon,
+	Download as DownloadIcon,
 	Edit as EditIcon,
 	Image as ImageIcon,
 	PictureAsPdf as PictureAsPdfIcon,
@@ -50,6 +53,10 @@ const FORM_INITIAL_STATE = {
 	typ: 'einkauf',
 	beschreibung: '',
 	betrag: '',
+	steuerKategorie: 'rohstoffe',
+	steuerAbzug: '',
+	einnahmeZahlstatus: 'ungeprueft',
+	einnahmeEigenstaendig: false,
 	referenznummer: '',
 	steuerlaufnummer: '',
 	rechnungsteller: '',
@@ -59,16 +66,6 @@ const FORM_INITIAL_STATE = {
 	image_url: null,
 	dokument_url: null,
 	positionen: []
-};
-
-const SUMMARY_INITIAL_STATE = {
-	totalEinnahmen: 0,
-	totalEinkauf: 0,
-	totalMaterial: 0,
-	totalArbeit: 0,
-	totalSonstiges: 0,
-	nettoEinnahmen: 0,
-	bilanz: 0
 };
 
 const TRANSACTION_TYPES = [
@@ -107,37 +104,12 @@ const toNumber = (value) => {
 	return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const detectOpenReceivable = (entry) => {
-	const text = [
-		entry?.notizen,
-		entry?.beschreibung,
-		entry?.referenznummer
-	]
-		.filter(Boolean)
-		.join(' ')
-		.toLowerCase();
-
-	if (!text) {
-		return false;
-	}
-
-	if (text.includes('bezahlt') || text.includes('paid')) {
-		return false;
-	}
-
-	return ['offen', 'unbezahlt', 'fällig', 'faellig', 'pending', 'mahnung'].some((keyword) =>
-		text.includes(keyword)
-	);
-};
-
 const AdminGuV = () => {
 	const fileInputRef = useRef(null);
 	const requestRef = useRef(0);
+	const summaryRequestRef = useRef(0);
 
 	const [guvRechnungen, setGuvRechnungen] = useState([]);
-	const [summary, setSummary] = useState({
-		...SUMMARY_INITIAL_STATE
-	});
 	const [invoiceStats, setInvoiceStats] = useState({
 		paidIncome: 0,
 		openReceivables: 0,
@@ -167,10 +139,18 @@ const AdminGuV = () => {
 	});
 	const [errors, setErrors] = useState({
 		list: '',
+		summary: '',
 		form: '',
 		analyze: ''
 	});
 	const [dialogOpen, setDialogOpen] = useState(false);
+	const [categories, setCategories] = useState([]);
+	const [categoryError, setCategoryError] = useState('');
+	const [reportOpen, setReportOpen] = useState(false);
+	const [reportLoading, setReportLoading] = useState(false);
+	const [reportDownload, setReportDownload] = useState('');
+	const [reportError, setReportError] = useState('');
+	const [report, setReport] = useState(null);
 	const [editingEntry, setEditingEntry] = useState(null);
 	const [selectedFile, setSelectedFile] = useState(null);
 	const [localPreview, setLocalPreview] = useState({
@@ -184,96 +164,48 @@ const AdminGuV = () => {
 		title: ''
 	});
 
-	const totalExpenses = useMemo(
-		() =>
-			toNumber(summary.totalEinkauf) +
-			toNumber(summary.totalMaterial) +
-			toNumber(summary.totalArbeit) +
-			toNumber(summary.totalSonstiges),
-		[summary.totalArbeit, summary.totalEinkauf, summary.totalMaterial, summary.totalSonstiges]
-	);
-
-	const applyInvoiceStats = useCallback(
-		(incomes = []) => {
-			const openEntries = incomes.filter(detectOpenReceivable);
-			const openReceivables = openEntries.reduce((acc, item) => acc + toNumber(item.betrag), 0);
-			const paidIncome = Math.max(0, toNumber(summary.totalEinnahmen) - openReceivables);
-
-			setInvoiceStats({
-				paidIncome,
-				openReceivables,
-				openReceivablesCount: openEntries.length,
-				paidReceiptsCount: Math.max(0, incomes.length - openEntries.length),
-				totalIncomeCount: incomes.length,
-				totalExpenses,
-				breakEvenPoint: paidIncome - totalExpenses
+	useEffect(() => {
+		api.get('/guv-rechnung/categories')
+			.then((response) => {
+				if (!response.data?.success || !Array.isArray(response.data.data)) throw new Error('Ungültige Kategorien.');
+				setCategories(response.data.data);
+			})
+			.catch((error) => {
+				console.error('Steuerkategorien konnten nicht geladen werden:', error);
+				setCategoryError('Steuerkategorien konnten nicht geladen werden. Bitte Seite neu laden.');
 			});
-		},
-		[summary.totalEinnahmen, totalExpenses]
-	);
+	}, []);
 
 	const loadInvoiceStats = useCallback(async () => {
+		const currentRequest = ++summaryRequestRef.current;
 		try {
 			setLoading((prev) => ({ ...prev, summary: true }));
-
-			// Primäre Quelle: zentrale Rechnungsstatistik (bezahlt/offen)
-			const statsResponse = await api.get('/admin/invoices/stats');
-			const statsData = statsResponse?.data?.data;
-
-			if (statsResponse?.data?.success && statsData) {
-				const paidIncome = toNumber(statsData.paidAmount);
-				const openReceivables = toNumber(statsData.pendingAmount);
-				const totalIncomeCount = Number.isFinite(Number(statsData.totalInvoices))
-					? Number(statsData.totalInvoices)
-					: null;
-
-				setInvoiceStats({
-					paidIncome,
-					openReceivables,
-					openReceivablesCount: null,
-					paidReceiptsCount: null,
-					totalIncomeCount,
-					totalExpenses,
-					breakEvenPoint: paidIncome - totalExpenses
-				});
-				return;
-			}
-
-			// Fallback auf bisherige GuV-Logik, falls die Statistik-API keine Nutzdaten liefert
-			const response = await api.get('/guv-rechnung', {
-				params: {
-					geschaeftsjahr: filters.geschaeftsjahr,
-					typ: 'einnahme',
-					skip: 0,
-					limit: 5000
-				}
+			const [statsResponse, reportResponse] = await Promise.all([
+				api.get('/admin/invoices/stats', { params: { year: filters.geschaeftsjahr } }),
+				api.get('/guv-rechnung/annual-report', { params: { year: filters.geschaeftsjahr } })
+			]);
+			if (!statsResponse.data?.success || !reportResponse.data?.success) throw new Error('Ungültige Jahresauswertung.');
+			if (summaryRequestRef.current !== currentRequest) return;
+			const annual = reportResponse.data.data;
+			setErrors((prev) => ({ ...prev, summary: '' }));
+			setInvoiceStats({
+				paidIncome: annual.totals.income,
+				openReceivables: toNumber(statsResponse.data.data.pendingAmount),
+				openReceivablesCount: null,
+				paidReceiptsCount: null,
+				totalIncomeCount: null,
+				totalExpenses: annual.totals.expenses,
+				breakEvenPoint: annual.totals.result
 			});
-
-			const incomes = response?.data?.data || [];
-			applyInvoiceStats(incomes);
 		} catch (error) {
-			// Fallback: GuV-Einnahmen aus derselben Seite verwenden
-			try {
-				const response = await api.get('/guv-rechnung', {
-					params: {
-						geschaeftsjahr: filters.geschaeftsjahr,
-						typ: 'einnahme',
-						skip: 0,
-						limit: 5000
-					}
-				});
-
-				const incomes = response?.data?.data || [];
-				applyInvoiceStats(incomes);
-			} catch (fallbackError) {
-				applyInvoiceStats([]);
-				console.error('Fehler beim Fallback der Forderungsstatistik:', fallbackError);
-			}
-			console.error('Fehler beim Laden der Forderungsstatistik:', error);
+			if (summaryRequestRef.current !== currentRequest) return;
+			setErrors((prev) => ({ ...prev, summary: 'Jahresauswertung nicht verfügbar; die Werte konnten nicht aktualisiert werden.' }));
+			setInvoiceStats({ paidIncome: null, openReceivables: null, openReceivablesCount: null, paidReceiptsCount: null, totalIncomeCount: null, totalExpenses: null, breakEvenPoint: null });
+			console.error('Fehler beim Laden der Jahresauswertung:', error);
 		} finally {
-			setLoading((prev) => ({ ...prev, summary: false }));
+			if (summaryRequestRef.current === currentRequest) setLoading((prev) => ({ ...prev, summary: false }));
 		}
-	}, [applyInvoiceStats, filters.geschaeftsjahr]);
+	}, [filters.geschaeftsjahr]);
 
 	const loadGuvRechnungen = useCallback(async () => {
 		const currentRequest = Date.now();
@@ -300,7 +232,6 @@ const AdminGuV = () => {
 			}
 
 			setGuvRechnungen(response?.data?.data || []);
-			setSummary(response?.data?.summary || SUMMARY_INITIAL_STATE);
 			setPagination((prev) => ({
 				...prev,
 				total: response?.data?.pagination?.total || 0
@@ -309,7 +240,7 @@ const AdminGuV = () => {
 			console.error('Fehler beim Laden der GuV-Rechnungen:', error);
 			setErrors((prev) => ({
 				...prev,
-				list: error?.response?.data?.message || 'GuV-Rechnungen konnten nicht geladen werden.'
+				list: error?.response?.data?.message || 'EÜR-Einträge konnten nicht geladen werden.'
 			}));
 		} finally {
 			if (requestRef.current === currentRequest) {
@@ -324,7 +255,7 @@ const AdminGuV = () => {
 
 	useEffect(() => {
 		loadInvoiceStats();
-	}, [loadInvoiceStats, summary.totalEinnahmen, totalExpenses]);
+	}, [loadInvoiceStats]);
 
 	const resetDialogState = useCallback(() => {
 		if (localPreview.imageUrl) {
@@ -350,6 +281,10 @@ const AdminGuV = () => {
 					typ: entry.typ || 'einkauf',
 					beschreibung: entry.beschreibung || '',
 					betrag: String(entry.betrag ?? ''),
+					steuerKategorie: entry.steuerKategorie || 'rohstoffe',
+					steuerAbzug: entry.steuerAbzug == null ? '' : String(entry.steuerAbzug),
+					einnahmeZahlstatus: entry.einnahmeZahlstatus || 'ungeprueft',
+					einnahmeEigenstaendig: Boolean(entry.einnahmeEigenstaendig),
 					referenznummer: entry.referenznummer || '',
 					steuerlaufnummer: entry.steuerlaufnummer || '',
 					rechnungsteller: entry.rechnungsteller || '',
@@ -469,7 +404,7 @@ const AdminGuV = () => {
 	}, [selectedFile]);
 
 	const handleFormChange = useCallback((field, value) => {
-		setFormData((prev) => ({ ...prev, [field]: value }));
+		setFormData((prev) => ({ ...prev, [field]: value, ...(field === 'steuerKategorie' ? { steuerAbzug: '' } : {}) }));
 	}, []);
 
 	const handlePositionChange = useCallback((index, field, value) => {
@@ -495,11 +430,17 @@ const AdminGuV = () => {
 	}, []);
 
 	const handleSaveDialog = useCallback(async () => {
+		const category = categories.find((item) => item.id === formData.steuerKategorie);
+		const deductionText = String(formData.steuerAbzug).trim().replace(',', '.');
 		const payload = {
 			datum: formData.datum,
 			typ: formData.typ,
 			beschreibung: formData.beschreibung.trim(),
 			betrag: toNumber(formData.betrag),
+			steuerKategorie: formData.steuerKategorie,
+			steuerAbzug: formData.typ !== 'einnahme' && category?.review && deductionText !== '' ? Number(deductionText) : null,
+			einnahmeZahlstatus: formData.einnahmeZahlstatus,
+			einnahmeEigenstaendig: formData.einnahmeEigenstaendig,
 			referenznummer: formData.referenznummer.trim() || null,
 			rechnungsteller: formData.rechnungsteller.trim() || null,
 			bankdaten: formData.bankdaten.trim() || null,
@@ -522,6 +463,11 @@ const AdminGuV = () => {
 			}));
 			return;
 		}
+		if (formData.typ !== 'einnahme' && (!category || (deductionText !== '' && category.review &&
+			(!/^\d+(\.\d{1,2})?$/.test(deductionText) || payload.steuerAbzug > payload.betrag)))) {
+			setErrors((prev) => ({ ...prev, form: 'Bitte Kategorie und gegebenenfalls einen gültigen Abzug zwischen 0 und dem Belegbetrag angeben.' }));
+			return;
+		}
 
 		try {
 			setLoading((prev) => ({ ...prev, save: true }));
@@ -529,10 +475,10 @@ const AdminGuV = () => {
 
 			if (editingEntry?._id) {
 				await api.put(`/guv-rechnung/${editingEntry._id}`, payload);
-				toast.success('GuV-Eintrag wurde aktualisiert.');
+				toast.success('EÜR-Eintrag wurde aktualisiert.');
 			} else {
 				await api.post('/guv-rechnung', payload);
-				toast.success('GuV-Eintrag wurde erstellt.');
+				toast.success('EÜR-Eintrag wurde erstellt.');
 			}
 
 			handleCloseDialog();
@@ -547,7 +493,7 @@ const AdminGuV = () => {
 		} finally {
 			setLoading((prev) => ({ ...prev, save: false }));
 		}
-	}, [editingEntry?._id, formData, handleCloseDialog, loadGuvRechnungen, loadInvoiceStats]);
+	}, [categories, editingEntry?._id, formData, handleCloseDialog, loadGuvRechnungen, loadInvoiceStats]);
 
 	const handleDelete = useCallback(
 		async (id) => {
@@ -555,7 +501,7 @@ const AdminGuV = () => {
 				return;
 			}
 
-			const confirmed = window.confirm('Soll dieser GuV-Eintrag wirklich gelöscht werden?');
+			const confirmed = window.confirm('Soll dieser EÜR-Eintrag wirklich gelöscht werden?');
 			if (!confirmed) {
 				return;
 			}
@@ -642,20 +588,59 @@ const AdminGuV = () => {
 		toast('Für diesen Eintrag ist kein Beleg hinterlegt.');
 	}, []);
 
+	const handleOpenReport = useCallback(async () => {
+		setReportOpen(true);
+		setReport(null);
+		setReportError('');
+		setReportLoading(true);
+		try {
+			const response = await api.get('/guv-rechnung/annual-report', { params: { year: filters.geschaeftsjahr } });
+			if (!response.data?.success) throw new Error('Ungültige Jahresauswertung.');
+			setReport(response.data.data);
+		} catch (error) {
+			console.error('Jahresbericht konnte nicht geladen werden:', error);
+			setReportError(error?.response?.data?.message || 'Jahresbericht konnte nicht geladen werden.');
+		} finally {
+			setReportLoading(false);
+		}
+	}, [filters.geschaeftsjahr]);
+
+	const handleDownloadReport = useCallback(async (format) => {
+		if (!report) return;
+		setReportDownload(format);
+		try {
+			const response = await api.get(`/guv-rechnung/annual-report/${format}`, {
+				params: { year: report.year },
+				responseType: 'blob'
+			});
+			const url = URL.createObjectURL(response.data);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = `EUR-Vorbereitung-${report.year}.${format === 'excel' ? 'xlsx' : 'pdf'}`;
+			link.click();
+			URL.revokeObjectURL(url);
+		} catch (error) {
+			console.error('Jahresbericht konnte nicht heruntergeladen werden:', error);
+			setReportError('Jahresbericht konnte nicht heruntergeladen werden.');
+		} finally {
+			setReportDownload('');
+		}
+	}, [report]);
+
 	const summaryCards = useMemo(
 		() => [
 			{
 				title: 'Einnahmen (bezahlt)',
-				amount: toNumber(invoiceStats.paidIncome),
+				amount: invoiceStats.paidIncome,
 				valueColor: 'success.main',
 				subtitle:
 					Number.isFinite(invoiceStats.paidReceiptsCount) && Number.isFinite(invoiceStats.totalIncomeCount)
 						? `${invoiceStats.paidReceiptsCount} von ${invoiceStats.totalIncomeCount} Rechnungen`
-						: 'aus Rechnungsstatistik'
+						: 'Rechnungen, Marktbelege und bestätigte Einnahmen'
 			},
 			{
 				title: 'Offene Forderungen',
-				amount: toNumber(invoiceStats.openReceivables),
+				amount: invoiceStats.openReceivables,
 				valueColor: 'warning.main',
 				subtitle:
 					Number.isFinite(invoiceStats.openReceivablesCount)
@@ -663,14 +648,14 @@ const AdminGuV = () => {
 						: 'aus Rechnungsstatistik'
 			},
 			{
-				title: 'Ausgaben gesamt',
-				amount: toNumber(invoiceStats.totalExpenses),
+				title: 'Abziehbare Ausgaben',
+				amount: invoiceStats.totalExpenses,
 				valueColor: 'text.primary',
-				subtitle: 'Einkauf + Material + Arbeit + Sonstiges'
+				subtitle: 'Ohne noch ungeprüfte Abzüge'
 			},
 			{
-				title: 'Break-Even-Point',
-				amount: toNumber(invoiceStats.breakEvenPoint),
+				title: 'Überschuss (vereinfacht)',
+				amount: invoiceStats.breakEvenPoint,
 				valueColor: null,
 				subtitle: 'Einnahmen minus Ausgaben'
 			}
@@ -696,16 +681,20 @@ const AdminGuV = () => {
 						fontWeight={700}
 						sx={{ fontSize: { xs: '1.5rem', sm: '2.125rem' } }}
 					>
-						GuV-Rechnung
+						Einnahmen-Überschuss-Rechnung (EÜR)
 					</Typography>
 					<Typography
 						variant="body2"
 						color="text.secondary"
 						sx={{ display: { xs: 'none', sm: 'block' } }}
 					>
-						Verwaltung, OCR-Analyse und Auswertung aller GuV-Einträge.
+						Verwaltung, OCR-Analyse und Auswertung der Einnahmen und Ausgaben.
 					</Typography>
 				</Box>
+				<Alert severity="info">
+					Diese Übersicht ersetzt keine Steuererklärung. Bestehende Ausgaben ohne Kategorie sind als Rohstoffe vorbelegt;
+					bitte Kategorien, Zahlungsdaten, Sonderfälle und Vollständigkeit prüfen.
+				</Alert>
 
 				<Grid
 					container
@@ -736,6 +725,11 @@ const AdminGuV = () => {
 							sx={{ minHeight: 52 }}
 						>
 							Neu
+						</Button>
+					</Grid>
+					<Grid item xs={12} sm={6} lg={3}>
+						<Button fullWidth size="medium" variant="contained" startIcon={<DownloadIcon />} onClick={handleOpenReport} sx={{ minHeight: 52 }}>
+							EÜR-Jahresbericht
 						</Button>
 					</Grid>
 					<Grid item xs={6} sm={3} lg={2}>
@@ -817,6 +811,8 @@ const AdminGuV = () => {
 				/>
 
 				{errors.list && <Alert severity="error">{errors.list}</Alert>}
+				{errors.summary && <Alert severity="error">{errors.summary}</Alert>}
+				{categoryError && <Alert severity="error">{categoryError}</Alert>}
 
 				<Box
 					sx={{
@@ -855,12 +851,12 @@ const AdminGuV = () => {
 										mb: { xs: 0, sm: 0.35 },
 										color:
 											card.valueColor ||
-											(card.title === 'Break-Even-Point'
+											(card.title === 'Überschuss (vereinfacht)'
 												? (card.amount < 0 ? 'error.main' : 'success.main')
 												: 'text.primary')
 									}}
 								>
-									{formatCurrency(card.amount)}
+									{loading.summary ? 'Wird geladen …' : card.amount === null ? (errors.summary ? 'Nicht verfügbar' : 'Prüfung offen') : formatCurrency(card.amount)}
 								</Typography>
 								<Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' } }}>
 									{card.subtitle}
@@ -941,7 +937,7 @@ const AdminGuV = () => {
 									<TableRow>
 										<TableCell colSpan={8}>
 											<Typography variant="body2" color="text.secondary" py={2} textAlign="center">
-												Keine GuV-Einträge gefunden.
+												Keine EÜR-Einträge gefunden.
 											</Typography>
 										</TableCell>
 									</TableRow>
@@ -977,7 +973,7 @@ const AdminGuV = () => {
 												<TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
 													<Chip
 														size="small"
-														label={TRANSACTION_TYPES.find((type) => type.value === entry.typ)?.label || entry.typ}
+														label={entry.typ === 'einnahme' ? 'Einnahme' : (categories.find((category) => category.id === (entry.steuerKategorie || 'rohstoffe'))?.label || 'Kategorie unbekannt')}
 														color={entry.typ === 'einnahme' ? 'success' : 'default'}
 													/>
 												</TableCell>
@@ -1125,8 +1121,42 @@ const AdminGuV = () => {
 				</Paper>
 			</Stack>
 
+			<Dialog open={reportOpen} onClose={() => setReportOpen(false)} maxWidth="md" fullWidth>
+				<DialogTitle>EÜR-Jahresbericht {report?.year || filters.geschaeftsjahr}</DialogTitle>
+				<DialogContent dividers>
+					<Stack spacing={2}>
+						<Alert severity="info">Vorbereitung für die Steuererklärung, keine ELSTER-Datei. Bitte Zahlungsdaten, Zuordnung, Sonderfälle und Vollständigkeit steuerlich prüfen.</Alert>
+						{reportLoading && <CircularProgress size={28} />}
+						{reportError && <Alert severity="error">{reportError}</Alert>}
+						{report && (
+							<>
+								<Typography>Berücksichtigte Einnahmen: <strong>{formatCurrency(report.totals.income)}</strong></Typography>
+								<Typography>Berücksichtigte abziehbare Ausgaben: <strong>{formatCurrency(report.totals.expenses)}</strong></Typography>
+								<Typography>Gewinn / Verlust: <strong>{report.totals.result === null ? 'Nicht abschließend – Prüfpunkte offen' : formatCurrency(report.totals.result)}</strong></Typography>
+								<Typography variant="h6">Ausgaben nach Kategorie</Typography>
+								{report.categoryTotals.length === 0 && <Typography>Keine Ausgaben erfasst.</Typography>}
+								{report.categoryTotals.map((category) => (
+									<Typography key={category.id}>{category.label}: {formatCurrency(category.amount)}{category.line ? ` (ELSTER 2026: Zeile ${category.line}, prüfen)` : ''}{category.pending ? ` – ${category.pending} offen` : ''}</Typography>
+								))}
+								{report.warnings.length > 0 ? (
+									<Alert severity="warning">
+										<Typography fontWeight={700}>Prüfpunkte ({report.warnings.length})</Typography>
+										{report.warnings.map((warning, index) => <Typography key={index} variant="body2">{warning}</Typography>)}
+									</Alert>
+								) : <Alert severity="success">Keine automatischen Prüfpunkte. Eine steuerliche Prüfung bleibt erforderlich.</Alert>}
+							</>
+						)}
+					</Stack>
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => setReportOpen(false)}>Schließen</Button>
+					<Button onClick={() => handleDownloadReport('excel')} disabled={!report || Boolean(reportDownload)} startIcon={<DownloadIcon />}>Excel</Button>
+					<Button onClick={() => handleDownloadReport('pdf')} disabled={!report || Boolean(reportDownload)} startIcon={<PictureAsPdfIcon />}>PDF</Button>
+				</DialogActions>
+			</Dialog>
+
 			<Dialog open={dialogOpen} onClose={handleCloseDialog} maxWidth="lg" fullWidth>
-				<DialogTitle>{editingEntry ? 'GuV-Eintrag bearbeiten' : 'GuV-Eintrag hinzufügen'}</DialogTitle>
+				<DialogTitle>{editingEntry ? 'EÜR-Eintrag bearbeiten' : 'EÜR-Eintrag hinzufügen'}</DialogTitle>
 				<DialogContent dividers>
 					<Stack spacing={2}>
 						{errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -1137,7 +1167,7 @@ const AdminGuV = () => {
 								<TextField
 									fullWidth
 									type="date"
-									label="Datum"
+									label="Zahlungs-/Belegdatum"
 									InputLabelProps={{ shrink: true }}
 									value={formData.datum}
 									onChange={(event) => handleFormChange('datum', event.target.value)}
@@ -1158,6 +1188,35 @@ const AdminGuV = () => {
 									))}
 								</TextField>
 							</Grid>
+							{formData.typ !== 'einnahme' ? (
+								<>
+									<Grid item xs={12} md={6}>
+										<TextField select fullWidth label="Steuerkategorie" value={formData.steuerKategorie} onChange={(event) => handleFormChange('steuerKategorie', event.target.value)}>
+											{categories.map((category) => <MenuItem key={category.id} value={category.id}>{category.label}</MenuItem>)}
+										</TextField>
+									</Grid>
+									{categories.find((category) => category.id === formData.steuerKategorie)?.review && (
+										<Grid item xs={12} md={6}>
+											<TextField fullWidth label="Geprüfter abziehbarer Betrag (EUR)" value={formData.steuerAbzug}
+												helperText="Leer lassen, bis der Abzug geprüft ist. Abschreibungen bitte je Steuerjahr erfassen."
+												onChange={(event) => handleFormChange('steuerAbzug', event.target.value)} />
+										</Grid>
+									)}
+								</>
+							) : (
+								<>
+									<Grid item xs={12} md={6}>
+										<TextField select fullWidth label="Bezahlstatus der Einnahme" value={formData.einnahmeZahlstatus} onChange={(event) => handleFormChange('einnahmeZahlstatus', event.target.value)}>
+											<MenuItem value="ungeprueft">Noch prüfen</MenuItem>
+											<MenuItem value="bezahlt">Bezahlt</MenuItem>
+											<MenuItem value="offen">Offen</MenuItem>
+										</TextField>
+									</Grid>
+									<Grid item xs={12}>
+										<FormControlLabel control={<Checkbox checked={formData.einnahmeEigenstaendig} onChange={(event) => handleFormChange('einnahmeEigenstaendig', event.target.checked)} />} label="Als eigenständige Einnahme bestätigt (keine bereits erfasste Rechnung)" />
+									</Grid>
+								</>
+							)}
 							<Grid item xs={12} md={3}>
 								<TextField
 									fullWidth

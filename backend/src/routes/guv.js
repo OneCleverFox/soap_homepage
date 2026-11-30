@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const guvController = require('../controllers/guvController');
+const eurReportController = require('../controllers/eurReportController');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const multer = require('multer');
 
@@ -20,6 +21,11 @@ const upload = multer({
 
 // Alle Routes erfordern Admin-Authentifizierung
 router.use(authenticateToken, requireAdmin);
+
+router.get('/categories', eurReportController.categories);
+router.get('/annual-report', eurReportController.preview);
+router.get('/annual-report/excel', eurReportController.excel);
+router.get('/annual-report/pdf', eurReportController.pdf);
 
 // ⚠️ WICHTIG: Spezifische Routes MÜSSEN vor parametrizierten Routes kommen!
 

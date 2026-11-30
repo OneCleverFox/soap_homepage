@@ -70,6 +70,11 @@ Glücksmomente ist eine vollständige E-Commerce-Plattform, die speziell für ha
 - **🖼️ Bildoptimierung** (WebP-Konvertierung, automatische Größenanpassung)
 
 ### 🧾 Professionelles Rechnungssystem
+- Marktverkäufe können in der Rechnungsverwaltung als bezahlte Marktbelege erfasst werden: Veranstaltungsort, Datum und Gesamtbetrag werden manuell eingegeben; ein Excel-Beleg im `.xlsx`-Format (maximal 5 MB) wird gespeichert. Die Datei wird nicht automatisch summiert und kann angesehen, heruntergeladen oder ersetzt werden. Bearbeitung überschreibt den alten Stand; beim Löschen werden Beleg und Datei dauerhaft entfernt. Aufbewahrungspflichten sind gesondert zu prüfen.
+- Auf der EÜR-Seite das Geschäftsjahr auswählen und über **EÜR-Jahresbericht** die Vorschau sowie Excel und PDF mit Einzelaufstellungen, Kategorien und Prüfpunkten abrufen. Bezahlte Kundenrechnungen und Marktbelege sowie als bezahlt bestätigte eigenständige manuelle Einnahmen werden berücksichtigt. Verknüpfte oder möglicherweise doppelte Einnahmen werden nicht doppelt gezählt.
+- Das Belegdatum der EÜR-Einträge wird als Zahlungsdatum behandelt. Bei Rechnungen wird das gespeicherte Zahlungsdatum verwendet, ansonsten das Rechnungsdatum; Teilzahlungen und Stornos müssen geprüft werden. Bestehende Ausgaben ohne Kategorie gelten zunächst als Rohstoffe und sollten nachträglich zugeordnet werden.
+- Sonderfälle wie Bewirtung, Geschenke, Abschreibungen und Pauschalen erfordern einen manuell geprüften abziehbaren Betrag. Mehrjährige Abzüge sind für jedes Jahr gesondert zu erfassen; das System berechnet weder Abschreibungspläne noch Pauschalen automatisch. Bei offenen Prüfpunkten wird kein abschließendes Ergebnis ausgewiesen.
+- Der Bericht ist eine Vorbereitung, keine ELSTER-Datei und keine Steuerberatung. Vollständigkeit, Zahlungszeitpunkte, Steuerzuordnung, private Anteile, besondere Zu- und Abflussregeln und steuerliche Abzüge müssen überprüft werden; ELSTER-Zeilenhinweise sind unverbindlich.
 - **Rechnungsvorlagen-Designer** mit Drag & Drop Interface
 - **Automatische PDF-Generierung** für alle Bestellungen
 - **E-Mail-Rechnungsversand** mit anpassbaren Templates

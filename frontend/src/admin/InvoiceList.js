@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box,
   Paper,
@@ -43,6 +43,7 @@ import {
   Search as SearchIcon,
   FilterList as FilterIcon,
   Delete as DeleteIcon,
+  Edit as EditIcon,
   Close as CloseIcon,
   CheckCircle as CheckCircleIcon
 } from '@mui/icons-material';
@@ -159,6 +160,15 @@ const InvoiceList = () => {
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
   const [unitPriceDrafts, setUnitPriceDrafts] = useState({});
   const [newItemUnitPriceDraft, setNewItemUnitPriceDraft] = useState(null);
+  const [marketOpen, setMarketOpen] = useState(false);
+  const [marketSaving, setMarketSaving] = useState(false);
+  const [marketForm, setMarketForm] = useState({ venue: '', date: '', amount: '', file: null });
+  const [marketPreview, setMarketPreview] = useState(null);
+  const [marketEditing, setMarketEditing] = useState(null);
+  const [marketToDelete, setMarketToDelete] = useState(null);
+  const [marketDeleting, setMarketDeleting] = useState(false);
+  const marketRequestId = useRef(null);
+  const marketSubmitting = useRef(false);
 
   // Stats State
   const [stats, setStats] = useState({
@@ -1040,6 +1050,104 @@ const InvoiceList = () => {
     setActionMenuInvoice(null);
   };
 
+  const saveMarketReceipt = async (event) => {
+    event.preventDefault();
+    if (marketSubmitting.current) return;
+    marketSubmitting.current = true;
+    const form = new FormData();
+    if (!marketEditing) form.append('requestId', marketRequestId.current);
+    form.append('venue', marketForm.venue);
+    form.append('date', marketForm.date);
+    form.append('amount', marketForm.amount);
+    if (marketForm.file) form.append('file', marketForm.file);
+    setMarketSaving(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/invoices/market-receipts${marketEditing ? `/${marketEditing._id}` : ''}`, {
+        method: marketEditing ? 'PUT' : 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: form
+      });
+      const result = await response.json();
+      if (response.status === 409 && !marketEditing) {
+        marketRequestId.current = null;
+        setMarketOpen(false);
+        setMarketForm({ venue: '', date: '', amount: '', file: null });
+        showSnackbar(result.message, 'warning');
+        await Promise.all([loadInvoices(), loadStats()]);
+        return;
+      }
+      if (!response.ok || !result.success) throw new Error(result.message || 'Speichern fehlgeschlagen.');
+      setMarketOpen(false);
+      if (!marketEditing) marketRequestId.current = null;
+      setMarketEditing(null);
+      setMarketForm({ venue: '', date: '', amount: '', file: null });
+      showSnackbar(`Marktbeleg ${result.data.invoiceNumber} gespeichert.`, 'success');
+      await Promise.all([loadInvoices(), loadStats()]);
+    } catch (error) {
+      showSnackbar(error.message || 'Marktbeleg konnte nicht gespeichert werden.', 'error');
+    } finally {
+      marketSubmitting.current = false;
+      setMarketSaving(false);
+    }
+  };
+
+  const openMarketEdit = (invoice) => {
+    setMarketEditing(invoice);
+    setMarketForm({
+      venue: invoice.customer?.customerData?.company || invoice.customerName || '',
+      date: (invoice.dates?.invoiceDate || invoice.invoiceDate || '').slice(0, 10),
+      amount: String(invoice.amounts?.total ?? invoice.totalAmount ?? ''),
+      file: null
+    });
+    setMarketOpen(true);
+  };
+
+  const deleteMarketReceipt = async () => {
+    if (!marketToDelete || marketDeleting) return;
+    setMarketDeleting(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/invoices/market-receipts/${marketToDelete._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Löschen fehlgeschlagen.');
+      setMarketToDelete(null);
+      showSnackbar(result.message, 'success');
+      await Promise.all([loadInvoices(), loadStats()]);
+    } catch (error) {
+      showSnackbar(error.message || 'Marktbeleg konnte nicht gelöscht werden.', 'error');
+    } finally {
+      setMarketDeleting(false);
+    }
+  };
+
+  const openMarketAttachment = async (invoice, preview) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/invoices/${invoice._id}/${preview ? 'market-preview' : 'market-attachment'}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.message || 'Beleg konnte nicht geladen werden.');
+      }
+      if (preview) {
+        const result = await response.json();
+        setMarketPreview(result.data);
+      } else {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Marktbeleg-${invoice.invoiceNumber}.xlsx`;
+        link.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      showSnackbar(error.message || 'Beleg konnte nicht geladen werden.', 'error');
+    }
+  };
+
   return (
     <Box sx={{ maxWidth: 1400, margin: 'auto', padding: isMobile ? 1 : 2 }}>
       <Box 
@@ -1054,6 +1162,10 @@ const InvoiceList = () => {
           <ReceiptIcon sx={{ mr: 2, verticalAlign: 'middle' }} />
           Rechnungen verwalten
         </Typography>
+        <Box display="flex" gap={1} flexDirection={isMobile ? 'column' : 'row'}>
+        <Button variant="outlined" size={isMobile ? "large" : "medium"} startIcon={<AddIcon />} onClick={() => { if (marketEditing) setMarketForm({ venue: '', date: '', amount: '', file: null }); setMarketEditing(null); if (!marketRequestId.current) marketRequestId.current = crypto.randomUUID(); setMarketOpen(true); }} fullWidth={isMobile}>
+          Marktverkauf erfassen
+        </Button>
         <Button
           variant="contained"
           size={isMobile ? "large" : "medium"}
@@ -1063,6 +1175,7 @@ const InvoiceList = () => {
         >
           Neue Rechnung
         </Button>
+        </Box>
       </Box>
 
       {/* Statistik Cards */}
@@ -1234,6 +1347,7 @@ const InvoiceList = () => {
                       <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
                         <Typography variant="subtitle1" fontWeight="bold">
                           {invoice.invoiceNumber}
+                          {invoice.source === 'market' && <Chip size="small" label="Marktbeleg" sx={{ ml: 1 }} />}
                         </Typography>
                         <Chip
                           size="small"
@@ -1337,6 +1451,7 @@ const InvoiceList = () => {
                         <TableCell>
                           <Typography variant="subtitle2">
                             {invoice.invoiceNumber}
+                            {invoice.source === 'market' && <Chip size="small" label="Marktbeleg" sx={{ ml: 1 }} />}
                           </Typography>
                         </TableCell>
                         <TableCell>
@@ -1417,7 +1532,24 @@ const InvoiceList = () => {
       </StyledPaper>
 
       {/* Aktions-Menü */}
-      <Menu
+      {actionMenuInvoice?.source === 'market' ? <Menu
+        anchorEl={actionMenuAnchor}
+        open={Boolean(actionMenuAnchor)}
+        onClose={closeActionMenu}
+      >
+          <MenuItem onClick={() => { openMarketAttachment(actionMenuInvoice, true); closeActionMenu(); }}>
+            <ViewIcon sx={{ mr: 1 }} fontSize="small" /> Excel ansehen
+          </MenuItem>
+          <MenuItem onClick={() => { openMarketAttachment(actionMenuInvoice, false); closeActionMenu(); }}>
+            <DownloadIcon sx={{ mr: 1 }} fontSize="small" /> Excel herunterladen
+          </MenuItem>
+          <MenuItem onClick={() => { openMarketEdit(actionMenuInvoice); closeActionMenu(); }}>
+            <EditIcon sx={{ mr: 1 }} fontSize="small" /> Bearbeiten
+          </MenuItem>
+          <MenuItem onClick={() => { setMarketToDelete(actionMenuInvoice); closeActionMenu(); }} sx={{ color: 'error.main' }}>
+            <DeleteIcon sx={{ mr: 1 }} fontSize="small" /> Löschen
+          </MenuItem>
+      </Menu> : <Menu
         anchorEl={actionMenuAnchor}
         open={Boolean(actionMenuAnchor)}
         onClose={closeActionMenu}
@@ -1489,7 +1621,62 @@ const InvoiceList = () => {
           <DeleteIcon sx={{ mr: 1 }} fontSize="small" />
           Löschen
         </MenuItem>
-      </Menu>
+      </Menu>}
+
+      <Dialog open={marketOpen} onClose={marketSaving ? undefined : () => setMarketOpen(false)} maxWidth="sm" fullWidth>
+        <Box component="form" onSubmit={saveMarketReceipt}>
+          <DialogTitle>{marketEditing ? `Marktbeleg ${marketEditing.invoiceNumber} bearbeiten` : 'Marktverkauf erfassen'}</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              Der Gesamtbetrag wird manuell erfasst. Die Excel-Datei dient als Beleg; sie wird nicht automatisch summiert.
+              Der Marktbeleg ist keine Kundenrechnung.
+            </Typography>
+            <TextField fullWidth required margin="dense" label="Veranstaltungsort" value={marketForm.venue} inputProps={{ maxLength: 200 }} onChange={(e) => setMarketForm({ ...marketForm, venue: e.target.value })} />
+            <TextField fullWidth required margin="dense" label="Veranstaltungsdatum" type="date" InputLabelProps={{ shrink: true }} value={marketForm.date} onChange={(e) => setMarketForm({ ...marketForm, date: e.target.value })} />
+            <TextField fullWidth required margin="dense" label="Gesamtbetrag in Euro" value={marketForm.amount} inputProps={{ inputMode: 'decimal', pattern: '[0-9]+([,.][0-9]{1,2})?' }} onChange={(e) => setMarketForm({ ...marketForm, amount: e.target.value })} />
+            <TextField fullWidth required={!marketEditing} margin="dense" label={marketEditing ? 'Excel-Beleg ersetzen (optional, .xlsx, max. 5 MB)' : 'Excel-Beleg (.xlsx, max. 5 MB)'} type="file" InputLabelProps={{ shrink: true }} inputProps={{ accept: '.xlsx' }} onChange={(e) => setMarketForm({ ...marketForm, file: e.target.files[0] || null })} />
+            {marketEditing && <Typography variant="body2">Ohne neue Datei bleibt der vorhandene Excel-Beleg erhalten. Änderungen überschreiben den bisherigen Stand.</Typography>}
+            <Typography variant="body2" sx={{ mt: 1 }}>Status und Bezahlstatus: Bezahlt</Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button disabled={marketSaving} onClick={() => setMarketOpen(false)}>Abbrechen</Button>
+            <Button type="submit" variant="contained" disabled={marketSaving}>{marketSaving ? 'Speichern...' : 'Speichern'}</Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      <Dialog open={Boolean(marketToDelete)} onClose={marketDeleting ? undefined : () => setMarketToDelete(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Marktbeleg endgültig löschen?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Marktbeleg {marketToDelete?.invoiceNumber} und seine Excel-Datei werden dauerhaft gelöscht und nicht archiviert.
+            Der Betrag entfällt aus der Auswertung. Steuerliche Aufbewahrungspflichten bitte prüfen.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={marketDeleting} onClick={() => setMarketToDelete(null)}>Abbrechen</Button>
+          <Button color="error" variant="contained" disabled={marketDeleting} onClick={deleteMarketReceipt}>
+            {marketDeleting ? 'Löschen...' : 'Endgültig löschen'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(marketPreview)} onClose={() => setMarketPreview(null)} maxWidth="lg" fullWidth>
+        <DialogTitle>{marketPreview?.name}</DialogTitle>
+        <DialogContent>
+          {marketPreview?.truncated && <Alert severity="info">Nur die ersten 10 Tabellenblätter werden angezeigt.</Alert>}
+          {marketPreview?.sheets.map((sheet, index) => (
+            <Box key={index} sx={{ mb: 3 }}>
+              <Typography variant="h6">{sheet.name}</Typography>
+              {sheet.truncated && <Alert severity="info">Vorschau auf 100 Zeilen und 30 Spalten begrenzt. Die vollständige Datei kann heruntergeladen werden.</Alert>}
+              <TableContainer><Table size="small"><TableBody>
+                {sheet.rows.map((row, rowIndex) => <TableRow key={rowIndex}>{row.map((cell, cellIndex) => <TableCell key={cellIndex}>{cell}</TableCell>)}</TableRow>)}
+              </TableBody></Table></TableContainer>
+            </Box>
+          ))}
+        </DialogContent>
+        <DialogActions><Button onClick={() => setMarketPreview(null)}>Schließen</Button></DialogActions>
+      </Dialog>
 
       <Dialog
         open={sendMailConfirmOpen}

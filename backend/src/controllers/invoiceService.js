@@ -62,7 +62,7 @@ class InvoiceService {
 
       const invoices = await Invoice.find(filter)
         .populate('template', 'name')
-        .select('invoiceNumber dates.invoiceDate dates.dueDate status amounts.total payment customer.customerData template sequenceNumber order notes.internal emailSent')
+        .select('invoiceNumber dates.invoiceDate dates.dueDate status amounts.total payment customer.customerData template sequenceNumber order notes.internal emailSent source')
         .sort({ 'dates.invoiceDate': -1 })
         .limit(limit)
         .skip(skip);
@@ -217,11 +217,24 @@ class InvoiceService {
   async getInvoiceStats(req, res) {
     try {
       console.log('📊 [INVOICE STATS] Starting stats calculation...');
+      const year = req.query.year === undefined ? null : Number(req.query.year);
+      if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) {
+        return res.status(400).json({ success: false, message: 'Ungültiges Geschäftsjahr' });
+      }
+      const yearFilter = year === null ? {} : {
+        $expr: {
+          $and: [
+            { $gte: [{ $ifNull: ['$payment.paidDate', '$dates.invoiceDate'] }, new Date(Date.UTC(year, 0, 1))] },
+            { $lt: [{ $ifNull: ['$payment.paidDate', '$dates.invoiceDate'] }, new Date(Date.UTC(year + 1, 0, 1))] }
+          ]
+        }
+      };
       
-      const totalInvoices = await Invoice.countDocuments();
+      const totalInvoices = await Invoice.countDocuments(yearFilter);
       console.log('📊 [INVOICE STATS] Total invoices:', totalInvoices);
       
       const aggregateResults = await Invoice.aggregate([
+        { $match: yearFilter },
         {
           $addFields: {
             isPaidInvoice: {
@@ -275,7 +288,7 @@ class InvoiceService {
 
       try {
         // Alle Rechnungen laden; Produkte stehen i.d.R. direkt in invoice.items.
-        const allInvoices = await Invoice.find({}).populate('order.orderId');
+        const allInvoices = await Invoice.find(yearFilter).populate('order.orderId');
         console.log('📊 [INVOICE STATS] Found invoices:', allInvoices.length);
 
         const escapeRegex = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

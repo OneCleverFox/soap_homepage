@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const eurCategories = require('../services/eurCategories');
 
 const GuVRechnungSchema = new mongoose.Schema({
   // Basisinformationen
@@ -28,6 +29,25 @@ const GuVRechnungSchema = new mongoose.Schema({
     type: Number,
     required: [true, 'Betrag ist erforderlich'],
     min: [0, 'Betrag muss positiv sein']
+  },
+  steuerKategorie: {
+    type: String,
+    enum: eurCategories.map((category) => category.id),
+    default: 'rohstoffe'
+  },
+  steuerAbzug: {
+    type: Number,
+    min: 0,
+    default: null
+  },
+  einnahmeZahlstatus: {
+    type: String,
+    enum: ['ungeprueft', 'bezahlt', 'offen'],
+    default: 'ungeprueft'
+  },
+  einnahmeEigenstaendig: {
+    type: Boolean,
+    default: false
   },
 
   // Einzelpositionen aus Scan/OCR (editierbar im Preview)

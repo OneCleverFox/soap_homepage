@@ -1,7 +1,38 @@
 const express = require('express');
 const invoiceService = require('../../controllers/invoiceService');
+const marketReceipt = require('../../controllers/marketReceipt');
+const multer = require('multer');
+const Invoice = require('../../models/Invoice');
+const mongoose = require('mongoose');
 
 const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+function uploadMarketAttachment(req, res, next) {
+  upload.single('file')(req, res, (error) => {
+    if (error) return res.status(400).json({ success: false, message: error.code === 'LIMIT_FILE_SIZE' ? 'Die Datei darf höchstens 5 MB groß sein.' : 'Datei-Upload fehlgeschlagen.' });
+    next();
+  });
+}
+router.post('/market-receipts', uploadMarketAttachment, marketReceipt.create);
+router.put('/market-receipts/:id', uploadMarketAttachment, marketReceipt.update);
+router.delete('/market-receipts/:id', marketReceipt.remove);
+router.get('/:id/market-attachment', marketReceipt.download);
+router.get('/:id/market-preview', marketReceipt.preview);
+
+async function rejectMarketChanges(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return next();
+    const invoice = await Invoice.findById(req.params.id).select('source');
+    if (invoice?.source === 'market') {
+      return res.status(403).json({ success: false, message: 'Bitte verwenden Sie die Marktbeleg-Aktionen.' });
+    }
+    next();
+  } catch (error) {
+    console.error('Fehler beim Prüfen des Marktbelegs:', error);
+    res.status(500).json({ success: false, message: 'Beleg konnte nicht geprüft werden.' });
+  }
+}
 
 // @route   GET /api/admin/invoices
 // @desc    Get all invoices with pagination and filtering
@@ -31,26 +62,26 @@ router.get('/:id', invoiceService.getInvoiceById);
 // @route   GET /api/admin/invoices/:id/pdf
 // @desc    Download invoice PDF
 // @access  Private (Admin)
-router.get('/:id/pdf', invoiceService.downloadInvoicePDF);
+router.get('/:id/pdf', rejectMarketChanges, invoiceService.downloadInvoicePDF);
 
 // @route   POST /api/admin/invoices/:id/send-email
 // @desc    Send existing invoice via email to customer
 // @access  Private (Admin)
-router.post('/:id/send-email', invoiceService.sendInvoiceEmailById);
+router.post('/:id/send-email', rejectMarketChanges, invoiceService.sendInvoiceEmailById);
 
 // @route   PUT /api/admin/invoices/:id
 // @desc    Update invoice
 // @access  Private (Admin)
-router.put('/:id', invoiceService.updateInvoice);
+router.put('/:id', rejectMarketChanges, invoiceService.updateInvoice);
 
 // @route   PATCH /api/admin/invoices/:id/status
 // @desc    Update invoice status
 // @access  Private (Admin)
-router.patch('/:id/status', invoiceService.updateInvoiceStatus);
+router.patch('/:id/status', rejectMarketChanges, invoiceService.updateInvoiceStatus);
 
 // @route   DELETE /api/admin/invoices/:id
 // @desc    Delete invoice (only drafts)
 // @access  Private (Admin)
-router.delete('/:id', invoiceService.deleteInvoice);
+router.delete('/:id', rejectMarketChanges, invoiceService.deleteInvoice);
 
 module.exports = router;

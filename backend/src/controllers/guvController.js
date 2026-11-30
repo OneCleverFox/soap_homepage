@@ -2950,7 +2950,7 @@ exports.getGuVRechnung = async (req, res) => {
 exports.createGuVRechnung = async (req, res) => {
   try {
     const debugEnabled = isGuVDebugEnabled(req);
-    const { datum, typ, beschreibung, betrag, referenznummer, rechnungsteller, bankdaten, quelle, notizen, invoiceId, image_url, dokument_url, positionen } = req.body;
+    const { datum, typ, beschreibung, betrag, referenznummer, rechnungsteller, bankdaten, quelle, notizen, invoiceId, image_url, dokument_url, positionen, steuerKategorie, steuerAbzug, einnahmeZahlstatus, einnahmeEigenstaendig } = req.body;
 
     // Validierung
     if (!datum || !typ || !beschreibung || betrag === undefined) {
@@ -2969,6 +2969,9 @@ exports.createGuVRechnung = async (req, res) => {
         message: 'Ungültiger Transaktionstyp',
         validTypes
       });
+    }
+    if (steuerAbzug != null && (!Number.isFinite(Number(steuerAbzug)) || Number(steuerAbzug) < 0 || Number(steuerAbzug) > Number(betrag))) {
+      return res.status(400).json({ success: false, message: 'Der abziehbare Betrag muss zwischen 0 und dem Belegbetrag liegen.' });
     }
 
     const createdByCandidate = req.user?.id || req.user?.userId || null;
@@ -2998,6 +3001,10 @@ exports.createGuVRechnung = async (req, res) => {
       typ,
       beschreibung,
       betrag: parseFloat(betrag),
+      steuerKategorie,
+      steuerAbzug,
+      einnahmeZahlstatus,
+      einnahmeEigenstaendig,
       referenznummer,
       rechnungsteller: rechnungsteller || null,
       bankdaten: bankdaten || null,
@@ -3061,6 +3068,15 @@ exports.updateGuVRechnung = async (req, res) => {
           message: 'Ungültiger Transaktionstyp',
           validTypes
         });
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(updates, 'steuerAbzug') || Object.prototype.hasOwnProperty.call(updates, 'betrag')) {
+      const current = await GuVRechnung.findById(id).select('betrag steuerAbzug').lean();
+      if (!current) return res.status(404).json({ success: false, message: 'GuV-Rechnung nicht gefunden' });
+      const amount = Object.prototype.hasOwnProperty.call(updates, 'betrag') ? updates.betrag : current.betrag;
+      const deduction = Object.prototype.hasOwnProperty.call(updates, 'steuerAbzug') ? updates.steuerAbzug : current.steuerAbzug;
+      if (deduction != null && (!Number.isFinite(Number(deduction)) || !Number.isFinite(Number(amount)) || Number(deduction) < 0 || Number(deduction) > Number(amount))) {
+        return res.status(400).json({ success: false, message: 'Der abziehbare Betrag muss zwischen 0 und dem Belegbetrag liegen.' });
       }
     }
 
