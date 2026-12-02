@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const guvController = require('../controllers/guvController');
 const eurReportController = require('../controllers/eurReportController');
+const fahrtkostenController = require('../controllers/fahrtkostenController');
+const stromkostenController = require('../controllers/stromkostenController');
+const stromBelegUpload = require('../middleware/stromBelegUpload');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const multer = require('multer');
 
@@ -23,9 +26,14 @@ const upload = multer({
 router.use(authenticateToken, requireAdmin);
 
 router.get('/categories', eurReportController.categories);
+router.get('/filter-options', eurReportController.filterOptions);
 router.get('/annual-report', eurReportController.preview);
 router.get('/annual-report/excel', eurReportController.excel);
 router.get('/annual-report/pdf', eurReportController.pdf);
+router.post('/fahrtkosten', fahrtkostenController.create);
+router.put('/fahrtkosten/:id', fahrtkostenController.update);
+router.post('/stromkosten', stromBelegUpload, stromkostenController.create);
+router.put('/stromkosten/:id', stromBelegUpload, stromkostenController.update);
 
 // ⚠️ WICHTIG: Spezifische Routes MÜSSEN vor parametrizierten Routes kommen!
 

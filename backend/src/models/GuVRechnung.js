@@ -40,6 +40,30 @@ const GuVRechnungSchema = new mongoose.Schema({
     min: 0,
     default: null
   },
+  fahrt: {
+    type: new mongoose.Schema({
+      start: { type: String, required: true, maxlength: 120 },
+      ziel: { type: String, required: true, maxlength: 120 },
+      anlass: { type: String, required: true, maxlength: 120 },
+      kilometer: { type: Number, required: true, min: 0 },
+      kilometersatz: { type: Number, required: true, min: 0 }
+    }, { _id: false }),
+    default: null
+  },
+  strom: {
+    type: new mongoose.Schema({
+      geraet: { type: String, required: true, maxlength: 120 },
+      von: { type: Date, required: true },
+      bis: { type: Date, required: true },
+      verbrauch: { type: Number, required: true, min: 0 },
+      preis: { type: Number, required: true, min: 0 },
+      beleg: { type: String, default: '', maxlength: 200 },
+      methode: { type: String, enum: ['messung', 'berechnet'], default: 'messung' },
+      stunden: { type: Number, default: null, min: 0 },
+      leistung: { type: Number, default: null, min: 0 }
+    }, { _id: false }),
+    default: null
+  },
   einnahmeZahlstatus: {
     type: String,
     enum: ['ungeprueft', 'bezahlt', 'offen'],

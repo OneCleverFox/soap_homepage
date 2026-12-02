@@ -43,7 +43,7 @@ Gefundene Beträge:
 
 ## Im Admin-Panel
 
-1. Gehen Sie zu: **Admin → GUV-Rechnung** (http://localhost:3001/admin/guv-rechnung)
+1. Gehen Sie zu: **Admin → Einnahmen-Überschuss-Rechnung** (http://localhost:3001/admin/einnahmen-ueberschuss-rechnung)
 2. Klicken Sie auf **PDF/Bild hochladen**
 3. Wählen Sie die Dollar-Rechnung aus
 4. Das System analysiert die Datei mit KI

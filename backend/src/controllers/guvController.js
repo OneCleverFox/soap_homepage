@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Tesseract = require('tesseract.js');
 const pdfParse = require('pdf-parse');
 const puppeteer = require('puppeteer');
+const { categoryFilter } = require('../services/eurFilters');
 
 function isGuVDebugEnabled(req) {
   if (process.env.GUV_DEBUG === '1') return true;
@@ -2868,7 +2869,7 @@ exports.analyzeReceiptImage = async (req, res) => {
 // GET: Alle GuV-Rechnungen laden
 exports.getAllGuVRechnungen = async (req, res) => {
   try {
-    const { geschaeftsjahr, typ, skip = 0, limit = 1000 } = req.query;
+    const { geschaeftsjahr, typ, kategorie, skip = 0, limit = 1000 } = req.query;
 
     // Filter konstruieren
     const filter = {};
@@ -2879,6 +2880,11 @@ exports.getAllGuVRechnungen = async (req, res) => {
     
     if (typ) {
       filter.typ = typ;
+    }
+    if (kategorie) {
+      const category = categoryFilter(kategorie);
+      if (!category || typ) return res.status(400).json({ success: false, message: 'Ungültiger Kategoriefilter.' });
+      Object.assign(filter, category);
     }
 
     // Abfrage mit Pagination
@@ -3054,6 +3060,15 @@ exports.updateGuVRechnung = async (req, res) => {
     const { id } = req.params;
     const updates = { ...req.body };
 
+    const existing = await GuVRechnung.findById(id).select('betrag steuerAbzug fahrt strom').lean();
+    if (!existing) return res.status(404).json({ success: false, message: 'GuV-Rechnung nicht gefunden' });
+    if (existing.fahrt || Object.prototype.hasOwnProperty.call(updates, 'fahrt')) {
+      return res.status(400).json({ success: false, message: 'Fahrtkosten müssen über das Fahrtkostenformular bearbeitet werden.' });
+    }
+    if (existing.strom || Object.prototype.hasOwnProperty.call(updates, 'strom')) {
+      return res.status(400).json({ success: false, message: 'Stromkosten müssen über das Stromkostenformular bearbeitet werden.' });
+    }
+
     // Nicht editierbare Felder entfernen
     delete updates.erstelltVon;
     delete updates.createdAt;
@@ -3071,10 +3086,8 @@ exports.updateGuVRechnung = async (req, res) => {
       }
     }
     if (Object.prototype.hasOwnProperty.call(updates, 'steuerAbzug') || Object.prototype.hasOwnProperty.call(updates, 'betrag')) {
-      const current = await GuVRechnung.findById(id).select('betrag steuerAbzug').lean();
-      if (!current) return res.status(404).json({ success: false, message: 'GuV-Rechnung nicht gefunden' });
-      const amount = Object.prototype.hasOwnProperty.call(updates, 'betrag') ? updates.betrag : current.betrag;
-      const deduction = Object.prototype.hasOwnProperty.call(updates, 'steuerAbzug') ? updates.steuerAbzug : current.steuerAbzug;
+      const amount = Object.prototype.hasOwnProperty.call(updates, 'betrag') ? updates.betrag : existing.betrag;
+      const deduction = Object.prototype.hasOwnProperty.call(updates, 'steuerAbzug') ? updates.steuerAbzug : existing.steuerAbzug;
       if (deduction != null && (!Number.isFinite(Number(deduction)) || !Number.isFinite(Number(amount)) || Number(deduction) < 0 || Number(deduction) > Number(amount))) {
         return res.status(400).json({ success: false, message: 'Der abziehbare Betrag muss zwischen 0 und dem Belegbetrag liegen.' });
       }

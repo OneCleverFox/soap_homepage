@@ -55,6 +55,7 @@ const FORM_INITIAL_STATE = {
 	betrag: '',
 	steuerKategorie: 'rohstoffe',
 	steuerAbzug: '',
+	fahrtAbzugBestaetigt: false,
 	einnahmeZahlstatus: 'ungeprueft',
 	einnahmeEigenstaendig: false,
 	referenznummer: '',
@@ -68,6 +69,59 @@ const FORM_INITIAL_STATE = {
 	positionen: []
 };
 
+const newFahrtForm = () => ({
+	datum: new Date().toISOString().slice(0, 10),
+	start: '',
+	ziel: '',
+	anlass: '',
+	kilometer: '',
+	bestaetigt: false
+});
+
+const fahrtbetrag = (value) => {
+	const distance = String(value).replace(',', '.');
+	if (!/^\d{1,6}([.]\d{1,2})?$/.test(distance)) return null;
+	const [whole, fraction = ''] = distance.split('.');
+	const hundredths = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+	return Math.round(hundredths * 30 / 100) / 100;
+};
+
+const newStromForm = () => ({
+	datum: '',
+	geraet: '',
+	von: '',
+	bis: '',
+	methode: 'messung',
+	verbrauch: '',
+	stunden: '',
+	leistung: '',
+	preis: '',
+	beleg: ''
+});
+
+const geschaetzterVerbrauch = (stunden, leistung) => {
+	const hours = String(stunden).replace(',', '.');
+	const watts = String(leistung).replace(',', '.');
+	if (!/^\d{1,6}([.]\d{1,2})?$/.test(hours) || !/^\d{1,5}([.]\d{1,2})?$/.test(watts) || Number(hours) <= 0 || Number(watts) <= 0) return null;
+	const scaled = (value) => {
+		const [whole, fraction = ''] = value.split('.');
+		return BigInt(whole + fraction.padEnd(2, '0'));
+	};
+	const consumption = (scaled(hours) * scaled(watts) + 500n) / 1000n;
+	return consumption > 0n && consumption <= 9999999999n ? Number(consumption) / 10000 : null;
+};
+
+const strombetrag = (verbrauch, preis) => {
+	const consumption = String(verbrauch).replace(',', '.');
+	const rate = String(preis).replace(',', '.');
+	if (!/^\d{1,6}([.]\d{1,4})?$/.test(consumption) || !/^\d{1,3}([.]\d{1,6})?$/.test(rate) ||
+		Number(consumption) <= 0 || Number(rate) <= 0) return null;
+	const scaled = (value, precision) => {
+		const [whole, fraction = ''] = value.split('.');
+		return BigInt(whole + fraction.padEnd(precision, '0'));
+	};
+	return Number((scaled(consumption, 4) * scaled(rate, 6) + 50000000n) / 100000000n) / 100;
+};
 const TRANSACTION_TYPES = [
 	{ value: 'einnahme', label: 'Einnahme' },
 	{ value: 'einkauf', label: 'Einkauf' },
@@ -75,6 +129,13 @@ const TRANSACTION_TYPES = [
 	{ value: 'arbeit', label: 'Arbeit' },
 	{ value: 'sonstiges', label: 'Sonstiges' }
 ];
+
+const categoryColor = (id, categories) => {
+	const index = id === 'einnahme' ? 0 : categories.findIndex((category) => category.id === id) + 1;
+	if (index <= 0 && id !== 'einnahme') return { bgcolor: '#eceff1', color: '#34444b' };
+	const hue = Math.round(index * 360 / (categories.length + 1));
+	return { bgcolor: `hsl(${hue}, 65%, 90%)`, color: `hsl(${hue}, 65%, 22%)` };
+};
 
 const formatCurrency = (amount) => {
 	const value = Number(amount || 0);
@@ -99,6 +160,18 @@ const formatDate = (value) => {
 
 const shortId = (id) => (id ? String(id).slice(-8).toUpperCase() : '-');
 
+const formatKilometers = (value) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(value);
+const formatKwh = (value) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 4 }).format(value);
+const listDescription = (entry) => entry.fahrt
+	? `${entry.fahrt.anlass} (${formatKilometers(entry.fahrt.kilometer)} km)`
+	: entry.strom ? `${entry.strom.geraet} (${formatKwh(entry.strom.verbrauch)} kWh${entry.strom.methode === 'berechnet' ? ', geschätzt' : ''})` : entry.beschreibung || 'Keine Beschreibung';
+const listDescriptionContent = (entry) => entry.fahrt || entry.strom ? (
+	<>
+		<Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{entry.fahrt ? entry.fahrt.anlass : entry.strom.geraet}</Box>
+		<Box component="span" sx={{ flexShrink: 0 }}>&nbsp;({entry.fahrt ? `${formatKilometers(entry.fahrt.kilometer)} km` : `${formatKwh(entry.strom.verbrauch)} kWh${entry.strom.methode === 'berechnet' ? ', geschätzt' : ''}`})</Box>
+	</>
+) : listDescription(entry);
+
 const toNumber = (value) => {
 	const parsed = Number.parseFloat(String(value).replace(',', '.'));
 	return Number.isFinite(parsed) ? parsed : 0;
@@ -108,6 +181,7 @@ const AdminGuV = () => {
 	const fileInputRef = useRef(null);
 	const requestRef = useRef(0);
 	const summaryRequestRef = useRef(0);
+	const filterRequestRef = useRef(0);
 
 	const [guvRechnungen, setGuvRechnungen] = useState([]);
 	const [invoiceStats, setInvoiceStats] = useState({
@@ -117,7 +191,8 @@ const AdminGuV = () => {
 		paidReceiptsCount: null,
 		totalIncomeCount: null,
 		totalExpenses: 0,
-		breakEvenPoint: 0
+		breakEvenPoint: 0,
+		pendingChecks: 0
 	});
 	const [formData, setFormData] = useState(FORM_INITIAL_STATE);
 	const [pagination, setPagination] = useState({
@@ -126,9 +201,12 @@ const AdminGuV = () => {
 		total: 0
 	});
 	const [filters, setFilters] = useState({
-		geschaeftsjahr: new Date().getFullYear(),
-		typ: ''
+		geschaeftsjahr: '',
+		kategorie: ''
 	});
+	const [filterOptions, setFilterOptions] = useState([]);
+	const [filterError, setFilterError] = useState('');
+	const [filtersLoading, setFiltersLoading] = useState(true);
 	const [loading, setLoading] = useState({
 		list: false,
 		summary: false,
@@ -152,6 +230,19 @@ const AdminGuV = () => {
 	const [reportError, setReportError] = useState('');
 	const [report, setReport] = useState(null);
 	const [editingEntry, setEditingEntry] = useState(null);
+	const [fahrtOpen, setFahrtOpen] = useState(false);
+	const [editingFahrt, setEditingFahrt] = useState(null);
+	const [fahrtForm, setFahrtForm] = useState(newFahrtForm);
+	const [fahrtError, setFahrtError] = useState('');
+	const [stromOpen, setStromOpen] = useState(false);
+	const [editingStrom, setEditingStrom] = useState(null);
+	const [stromForm, setStromForm] = useState(newStromForm);
+	const [stromError, setStromError] = useState('');
+	const [stromDatumManuell, setStromDatumManuell] = useState(false);
+	const [stromBild, setStromBild] = useState(null);
+	const [stromBildEntfernen, setStromBildEntfernen] = useState(false);
+	const stromVerbrauch = stromForm.methode === 'berechnet' ? geschaetzterVerbrauch(stromForm.stunden, stromForm.leistung) : stromForm.verbrauch;
+	const stromBetrag = strombetrag(stromVerbrauch, stromForm.preis);
 	const [selectedFile, setSelectedFile] = useState(null);
 	const [localPreview, setLocalPreview] = useState({
 		imageUrl: '',
@@ -176,8 +267,42 @@ const AdminGuV = () => {
 			});
 	}, []);
 
+	const loadFilterOptions = useCallback(async (preferredYear, resetCategory = false) => {
+		const request = ++filterRequestRef.current;
+		try {
+			setFiltersLoading(true);
+			const response = await api.get('/guv-rechnung/filter-options');
+			if (!response.data?.success || !Array.isArray(response.data.data)) throw new Error('Ungültige Filterdaten.');
+			if (filterRequestRef.current !== request) return;
+			const options = response.data.data;
+			setFilterOptions(options);
+			setFilterError('');
+			setFilters((prev) => {
+				const desired = preferredYear || prev.geschaeftsjahr || new Date().getFullYear();
+				const selected = options.find((item) => item.year === desired) || options[0];
+				const year = selected?.year || '';
+				return {
+					geschaeftsjahr: year,
+					kategorie: !resetCategory && year === prev.geschaeftsjahr && selected?.kategorien.includes(prev.kategorie) ? prev.kategorie : ''
+				};
+			});
+		} catch (error) {
+			if (filterRequestRef.current !== request) return;
+			console.error('EÜR-Filter konnten nicht geladen werden:', error);
+			setFilterError('Geschäftsjahre und Typen konnten nicht geladen werden. Bitte aktualisieren.');
+		} finally {
+			if (filterRequestRef.current === request) setFiltersLoading(false);
+		}
+	}, []);
+
+	useEffect(() => { loadFilterOptions(); }, [loadFilterOptions]);
+
 	const loadInvoiceStats = useCallback(async () => {
 		const currentRequest = ++summaryRequestRef.current;
+		if (!filters.geschaeftsjahr) {
+			setLoading((prev) => ({ ...prev, summary: false }));
+			return;
+		}
 		try {
 			setLoading((prev) => ({ ...prev, summary: true }));
 			const [statsResponse, reportResponse] = await Promise.all([
@@ -187,6 +312,9 @@ const AdminGuV = () => {
 			if (!statsResponse.data?.success || !reportResponse.data?.success) throw new Error('Ungültige Jahresauswertung.');
 			if (summaryRequestRef.current !== currentRequest) return;
 			const annual = reportResponse.data.data;
+			if (!Number.isFinite(annual?.totals?.income) || !Number.isFinite(annual?.totals?.expenses) ||
+				!Array.isArray(annual.warnings) || (annual.totals.result !== null && !Number.isFinite(annual.totals.result)) ||
+				(annual.totals.result === null && annual.warnings.length === 0)) throw new Error('Ungültige Jahresauswertung.');
 			setErrors((prev) => ({ ...prev, summary: '' }));
 			setInvoiceStats({
 				paidIncome: annual.totals.income,
@@ -195,12 +323,15 @@ const AdminGuV = () => {
 				paidReceiptsCount: null,
 				totalIncomeCount: null,
 				totalExpenses: annual.totals.expenses,
-				breakEvenPoint: annual.totals.result
+				breakEvenPoint: annual.totals.result === null
+					? (Math.round(annual.totals.income * 100) - Math.round(annual.totals.expenses * 100)) / 100
+					: annual.totals.result,
+				pendingChecks: annual.warnings.length
 			});
 		} catch (error) {
 			if (summaryRequestRef.current !== currentRequest) return;
 			setErrors((prev) => ({ ...prev, summary: 'Jahresauswertung nicht verfügbar; die Werte konnten nicht aktualisiert werden.' }));
-			setInvoiceStats({ paidIncome: null, openReceivables: null, openReceivablesCount: null, paidReceiptsCount: null, totalIncomeCount: null, totalExpenses: null, breakEvenPoint: null });
+			setInvoiceStats({ paidIncome: null, openReceivables: null, openReceivablesCount: null, paidReceiptsCount: null, totalIncomeCount: null, totalExpenses: null, breakEvenPoint: null, pendingChecks: null });
 			console.error('Fehler beim Laden der Jahresauswertung:', error);
 		} finally {
 			if (summaryRequestRef.current === currentRequest) setLoading((prev) => ({ ...prev, summary: false }));
@@ -208,8 +339,14 @@ const AdminGuV = () => {
 	}, [filters.geschaeftsjahr]);
 
 	const loadGuvRechnungen = useCallback(async () => {
-		const currentRequest = Date.now();
+		const currentRequest = ++requestRef.current;
 		requestRef.current = currentRequest;
+		if (!filters.geschaeftsjahr) {
+			setGuvRechnungen([]);
+			setPagination((prev) => ({ ...prev, total: 0 }));
+			setLoading((prev) => ({ ...prev, list: false }));
+			return;
+		}
 
 		try {
 			setLoading((prev) => ({ ...prev, list: true }));
@@ -221,8 +358,8 @@ const AdminGuV = () => {
 				geschaeftsjahr: filters.geschaeftsjahr
 			};
 
-			if (filters.typ) {
-				params.typ = filters.typ;
+			if (filters.kategorie) {
+				params.kategorie = filters.kategorie;
 			}
 
 			const response = await api.get('/guv-rechnung', { params });
@@ -247,7 +384,7 @@ const AdminGuV = () => {
 				setLoading((prev) => ({ ...prev, list: false }));
 			}
 		}
-	}, [filters.geschaeftsjahr, filters.typ, pagination.page, pagination.rowsPerPage]);
+	}, [filters.geschaeftsjahr, filters.kategorie, pagination.page, pagination.rowsPerPage]);
 
 	useEffect(() => {
 		loadGuvRechnungen();
@@ -283,6 +420,7 @@ const AdminGuV = () => {
 					betrag: String(entry.betrag ?? ''),
 					steuerKategorie: entry.steuerKategorie || 'rohstoffe',
 					steuerAbzug: entry.steuerAbzug == null ? '' : String(entry.steuerAbzug),
+					fahrtAbzugBestaetigt: entry.steuerKategorie === 'fahrtkosten' && entry.steuerAbzug != null,
 					einnahmeZahlstatus: entry.einnahmeZahlstatus || 'ungeprueft',
 					einnahmeEigenstaendig: Boolean(entry.einnahmeEigenstaendig),
 					referenznummer: entry.referenznummer || '',
@@ -307,6 +445,110 @@ const AdminGuV = () => {
 		setDialogOpen(false);
 		resetDialogState();
 	}, [resetDialogState]);
+
+	const handleOpenFahrt = useCallback((entry = null) => {
+		setEditingFahrt(entry);
+		setFahrtError('');
+		setFahrtForm(entry ? {
+			datum: new Date(entry.datum).toISOString().slice(0, 10),
+			start: entry.fahrt.start,
+			ziel: entry.fahrt.ziel,
+			anlass: entry.fahrt.anlass,
+			kilometer: String(entry.fahrt.kilometer),
+			bestaetigt: entry.steuerAbzug != null
+		} : newFahrtForm());
+		setFahrtOpen(true);
+	}, []);
+
+	const handleFahrtChange = useCallback((field, value) => {
+		setFahrtForm((prev) => ({ ...prev, [field]: value, ...(field !== 'bestaetigt' ? { bestaetigt: false } : {}) }));
+	}, []);
+
+	const handleSaveFahrt = useCallback(async () => {
+		const distance = String(fahrtForm.kilometer).replace(',', '.');
+		if (!fahrtForm.datum || !fahrtForm.start.trim() || !fahrtForm.ziel.trim() || !fahrtForm.anlass.trim() ||
+			!/^\d{1,6}([.]\d{1,2})?$/.test(distance) || Number(distance) <= 0 || fahrtbetrag(distance) <= 0) {
+			setFahrtError('Bitte Datum, Start, Ziel, Anlass und eine gültige positive Kilometerzahl angeben.');
+			return;
+		}
+		try {
+			setLoading((prev) => ({ ...prev, save: true }));
+			setFahrtError('');
+			if (editingFahrt) {
+				await api.put(`/guv-rechnung/fahrtkosten/${editingFahrt._id}`, fahrtForm);
+			} else {
+				await api.post('/guv-rechnung/fahrtkosten', fahrtForm);
+			}
+			setFahrtOpen(false);
+			toast.success('Fahrtkosten wurden gespeichert.');
+			const year = Number(fahrtForm.datum.slice(0, 4));
+			await loadFilterOptions(year, true);
+			setPagination((prev) => ({ ...prev, page: 0 }));
+			if (year === filters.geschaeftsjahr && !filters.kategorie && pagination.page === 0) {
+				await loadGuvRechnungen();
+			}
+			if (year === filters.geschaeftsjahr) await loadInvoiceStats();
+		} catch (error) {
+			console.error('Fahrtkosten konnten nicht gespeichert werden:', error);
+			setFahrtError(error?.response?.data?.message || 'Fahrtkosten konnten nicht gespeichert werden.');
+		} finally {
+			setLoading((prev) => ({ ...prev, save: false }));
+		}
+	}, [editingFahrt, fahrtForm, filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
+
+	const handleOpenStrom = useCallback((entry = null) => {
+		setEditingStrom(entry);
+		setStromError('');
+		setStromDatumManuell(Boolean(entry));
+		setStromBild(null);
+		setStromBildEntfernen(false);
+		setStromForm(entry ? {
+			datum: new Date(entry.datum).toISOString().slice(0, 10),
+			geraet: entry.strom.geraet,
+			von: new Date(entry.strom.von).toISOString().slice(0, 10),
+			bis: new Date(entry.strom.bis).toISOString().slice(0, 10),
+			methode: entry.strom.methode || 'messung',
+			verbrauch: String(entry.strom.verbrauch),
+			stunden: entry.strom.stunden == null ? '' : String(entry.strom.stunden),
+			leistung: entry.strom.leistung == null ? '' : String(entry.strom.leistung),
+			preis: String(entry.strom.preis),
+			beleg: entry.strom.beleg || ''
+		} : newStromForm());
+		setStromOpen(true);
+	}, []);
+
+	const handleSaveStrom = useCallback(async () => {
+		if (!stromForm.datum || !stromForm.geraet.trim() || !stromForm.von || !stromForm.bis || stromForm.von > stromForm.bis || stromBetrag === null || stromBetrag <= 0) {
+			setStromError('Bitte Gerät, Zahlungsdatum, gültigen Zeitraum sowie positive Werte für Verbrauch und Preis angeben. Der Betrag muss mindestens 0,01 EUR betragen.');
+			return;
+		}
+		try {
+			setLoading((prev) => ({ ...prev, save: true }));
+			setStromError('');
+			const payload = new FormData();
+			Object.entries(stromForm).forEach(([key, value]) => payload.append(key, value));
+			if (stromBild) payload.append('bild', stromBild);
+			if (stromBildEntfernen) payload.append('bildEntfernen', 'true');
+			const config = { headers: { 'Content-Type': 'multipart/form-data' } };
+			if (editingStrom) {
+				await api.put(`/guv-rechnung/stromkosten/${editingStrom._id}`, payload, config);
+			} else {
+				await api.post('/guv-rechnung/stromkosten', payload, config);
+			}
+			setStromOpen(false);
+			toast.success('Stromkosten wurden gespeichert.');
+			const year = Number(stromForm.datum.slice(0, 4));
+			await loadFilterOptions(year, true);
+			setPagination((prev) => ({ ...prev, page: 0 }));
+			if (year === filters.geschaeftsjahr && !filters.kategorie && pagination.page === 0) await loadGuvRechnungen();
+			if (year === filters.geschaeftsjahr) await loadInvoiceStats();
+		} catch (error) {
+			console.error('Stromkosten konnten nicht gespeichert werden:', error);
+			setStromError(error?.response?.data?.message || 'Stromkosten konnten nicht gespeichert werden.');
+		} finally {
+			setLoading((prev) => ({ ...prev, save: false }));
+		}
+	}, [editingStrom, stromForm, stromBetrag, stromBild, stromBildEntfernen, filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
 
 	const handleImageUpload = useCallback(
 		(event) => {
@@ -404,7 +646,12 @@ const AdminGuV = () => {
 	}, [selectedFile]);
 
 	const handleFormChange = useCallback((field, value) => {
-		setFormData((prev) => ({ ...prev, [field]: value, ...(field === 'steuerKategorie' ? { steuerAbzug: '' } : {}) }));
+		setFormData((prev) => ({
+			...prev,
+			[field]: value,
+			...(field === 'steuerKategorie' ? { steuerAbzug: '' } : {}),
+			...(['datum', 'typ', 'beschreibung', 'betrag', 'steuerKategorie', 'steuerAbzug'].includes(field) ? { fahrtAbzugBestaetigt: false } : {})
+		}));
 	}, []);
 
 	const handlePositionChange = useCallback((index, field, value) => {
@@ -438,7 +685,7 @@ const AdminGuV = () => {
 			beschreibung: formData.beschreibung.trim(),
 			betrag: toNumber(formData.betrag),
 			steuerKategorie: formData.steuerKategorie,
-			steuerAbzug: formData.typ !== 'einnahme' && category?.review && deductionText !== '' ? Number(deductionText) : null,
+			steuerAbzug: formData.typ !== 'einnahme' && (category?.manualDeduction || (category?.review && formData.fahrtAbzugBestaetigt)) && deductionText !== '' ? Number(deductionText) : null,
 			einnahmeZahlstatus: formData.einnahmeZahlstatus,
 			einnahmeEigenstaendig: formData.einnahmeEigenstaendig,
 			referenznummer: formData.referenznummer.trim() || null,
@@ -463,8 +710,10 @@ const AdminGuV = () => {
 			}));
 			return;
 		}
-		if (formData.typ !== 'einnahme' && (!category || (deductionText !== '' && category.review &&
-			(!/^\d+(\.\d{1,2})?$/.test(deductionText) || payload.steuerAbzug > payload.betrag)))) {
+		if (formData.typ !== 'einnahme' && (!category ||
+			((category.review || category.manualDeduction) && deductionText !== '' &&
+				(!/^\d+(\.\d{1,2})?$/.test(deductionText) || Number(deductionText) > payload.betrag)) ||
+			(category.review && formData.fahrtAbzugBestaetigt && deductionText === ''))) {
 			setErrors((prev) => ({ ...prev, form: 'Bitte Kategorie und gegebenenfalls einen gültigen Abzug zwischen 0 und dem Belegbetrag angeben.' }));
 			return;
 		}
@@ -482,8 +731,11 @@ const AdminGuV = () => {
 			}
 
 			handleCloseDialog();
-			await loadGuvRechnungen();
-			await loadInvoiceStats();
+			const year = Number(payload.datum.slice(0, 4));
+			await loadFilterOptions(year, true);
+			setPagination((prev) => ({ ...prev, page: 0 }));
+			if (year === filters.geschaeftsjahr && !filters.kategorie && pagination.page === 0) await loadGuvRechnungen();
+			if (year === filters.geschaeftsjahr) await loadInvoiceStats();
 		} catch (error) {
 			console.error('Fehler beim Speichern:', error);
 			setErrors((prev) => ({
@@ -493,7 +745,7 @@ const AdminGuV = () => {
 		} finally {
 			setLoading((prev) => ({ ...prev, save: false }));
 		}
-	}, [categories, editingEntry?._id, formData, handleCloseDialog, loadGuvRechnungen, loadInvoiceStats]);
+	}, [categories, editingEntry?._id, formData, handleCloseDialog, filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
 
 	const handleDelete = useCallback(
 		async (id) => {
@@ -510,13 +762,14 @@ const AdminGuV = () => {
 				setLoading((prev) => ({ ...prev, delete: true }));
 				await api.delete(`/guv-rechnung/${id}`);
 				toast.success('Eintrag wurde gelöscht.');
+				await loadFilterOptions();
+				await loadInvoiceStats();
 
 				const isLastItemOnPage = guvRechnungen.length === 1 && pagination.page > 0;
 				if (isLastItemOnPage) {
 					setPagination((prev) => ({ ...prev, page: prev.page - 1 }));
 				} else {
 					await loadGuvRechnungen();
-					await loadInvoiceStats();
 				}
 			} catch (error) {
 				console.error('Fehler beim Löschen:', error);
@@ -525,7 +778,7 @@ const AdminGuV = () => {
 				setLoading((prev) => ({ ...prev, delete: false }));
 			}
 		},
-		[guvRechnungen.length, loadGuvRechnungen, loadInvoiceStats, pagination.page]
+		[guvRechnungen.length, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats, pagination.page]
 	);
 
 	const handleRegenerateSequence = useCallback(async () => {
@@ -657,13 +910,17 @@ const AdminGuV = () => {
 				title: 'Überschuss (vereinfacht)',
 				amount: invoiceStats.breakEvenPoint,
 				valueColor: null,
-				subtitle: 'Einnahmen minus Ausgaben'
+				subtitle: invoiceStats.pendingChecks > 0
+					? `Vorläufig – ${invoiceStats.pendingChecks} ${invoiceStats.pendingChecks === 1 ? 'Prüfpunkt' : 'Prüfpunkte'} offen; ungeprüfte Posten können fehlen.`
+					: 'Einnahmen minus Ausgaben',
+				pending: invoiceStats.pendingChecks > 0
 			}
 		],
 		[
 			invoiceStats.breakEvenPoint,
 			invoiceStats.openReceivables,
 			invoiceStats.openReceivablesCount,
+			invoiceStats.pendingChecks,
 			invoiceStats.paidIncome,
 			invoiceStats.paidReceiptsCount,
 			invoiceStats.totalExpenses,
@@ -727,8 +984,18 @@ const AdminGuV = () => {
 							Neu
 						</Button>
 					</Grid>
+					<Grid item xs={6} sm={3} lg={2}>
+						<Button fullWidth size="medium" variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenFahrt()} sx={{ minHeight: 52 }}>
+							Fahrtkosten
+						</Button>
+					</Grid>
+					<Grid item xs={6} sm={3} lg={2}>
+						<Button fullWidth size="medium" variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenStrom()} sx={{ minHeight: 52 }}>
+							Stromkosten
+						</Button>
+					</Grid>
 					<Grid item xs={12} sm={6} lg={3}>
-						<Button fullWidth size="medium" variant="contained" startIcon={<DownloadIcon />} onClick={handleOpenReport} sx={{ minHeight: 52 }}>
+						<Button fullWidth size="medium" variant="contained" startIcon={<DownloadIcon />} onClick={handleOpenReport} disabled={!filters.geschaeftsjahr} sx={{ minHeight: 52 }}>
 							EÜR-Jahresbericht
 						</Button>
 					</Grid>
@@ -739,6 +1006,7 @@ const AdminGuV = () => {
 							variant="outlined"
 							startIcon={<RefreshIcon />}
 							onClick={() => {
+								loadFilterOptions();
 								loadGuvRechnungen();
 								loadInvoiceStats();
 							}}
@@ -755,7 +1023,7 @@ const AdminGuV = () => {
 							color="secondary"
 							startIcon={<RefreshIcon />}
 							onClick={handleRegenerateSequence}
-							disabled={loading.sequence}
+							disabled={loading.sequence || !filters.geschaeftsjahr}
 							sx={{ minHeight: 52 }}
 						>
 							{loading.sequence ? 'Berechne...' : 'Lfd. Nr. neu berechnen'}
@@ -763,17 +1031,19 @@ const AdminGuV = () => {
 					</Grid>
 					<Grid item xs={12} sm={6} md={3} lg={2}>
 						<TextField
+							select
 							fullWidth
 							size="small"
 							label="Geschäftsjahr"
-							type="number"
 							value={filters.geschaeftsjahr}
+							disabled={filtersLoading || filterOptions.length === 0}
 							onChange={(event) => {
 								setPagination((prev) => ({ ...prev, page: 0 }));
-								setFilters((prev) => ({ ...prev, geschaeftsjahr: Number(event.target.value || 0) }));
+								setFilters({ geschaeftsjahr: Number(event.target.value), kategorie: '' });
 							}}
-							inputProps={{ min: 2000, max: 2100 }}
-						/>
+						>
+							{filterOptions.map((option) => <MenuItem key={option.year} value={option.year}>{option.year}</MenuItem>)}
+						</TextField>
 					</Grid>
 					<Grid item xs={12} sm={6} md={3} lg={3}>
 						<TextField
@@ -781,18 +1051,23 @@ const AdminGuV = () => {
 							fullWidth
 							size="small"
 							label="Typ-Filter"
-							value={filters.typ}
+							value={filters.kategorie}
+							disabled={!filters.geschaeftsjahr || filtersLoading}
 							onChange={(event) => {
 								setPagination((prev) => ({ ...prev, page: 0 }));
-								setFilters((prev) => ({ ...prev, typ: event.target.value }));
+								setFilters((prev) => ({ ...prev, kategorie: event.target.value }));
 							}}
 						>
 							<MenuItem value="">Alle Typen</MenuItem>
-							{TRANSACTION_TYPES.map((type) => (
-								<MenuItem key={type.value} value={type.value}>
-									{type.label}
-								</MenuItem>
-							))}
+							{(filterOptions.find((option) => option.year === filters.geschaeftsjahr)?.kategorien || [])
+								.slice().sort((a, b) => {
+									const label = (id) => id === 'einnahme' ? 'Einnahme' : categories.find((category) => category.id === id)?.label || 'Kategorie unbekannt';
+									return label(a).localeCompare(label(b), 'de');
+								}).map((id) => (
+									<MenuItem key={id} value={id}>
+										{id === 'einnahme' ? 'Einnahme' : categories.find((category) => category.id === id)?.label || 'Kategorie unbekannt'}
+									</MenuItem>
+								))}
 						</TextField>
 					</Grid>
 				</Grid>
@@ -813,6 +1088,8 @@ const AdminGuV = () => {
 				{errors.list && <Alert severity="error">{errors.list}</Alert>}
 				{errors.summary && <Alert severity="error">{errors.summary}</Alert>}
 				{categoryError && <Alert severity="error">{categoryError}</Alert>}
+				{filterError && <Alert severity="error">{filterError}</Alert>}
+				{!filtersLoading && !filterError && filterOptions.length === 0 && <Alert severity="info">Noch keine Geschäftsjahre vorhanden. Erfassen Sie einen Eintrag, um ein Geschäftsjahr anzulegen.</Alert>}
 
 				<Box
 					sx={{
@@ -856,11 +1133,12 @@ const AdminGuV = () => {
 												: 'text.primary')
 									}}
 								>
-									{loading.summary ? 'Wird geladen …' : card.amount === null ? (errors.summary ? 'Nicht verfügbar' : 'Prüfung offen') : formatCurrency(card.amount)}
+									{loading.summary || filtersLoading ? 'Wird geladen …' : !filters.geschaeftsjahr ? '–' : card.amount === null ? (errors.summary ? 'Nicht verfügbar' : 'Prüfung offen') : formatCurrency(card.amount)}
 								</Typography>
-								<Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+								<Typography variant="caption" color={card.pending ? 'warning.dark' : 'text.secondary'} sx={{ display: card.pending && filters.geschaeftsjahr && !filtersLoading && !loading.summary ? 'block' : { xs: 'none', sm: 'inline' } }}>
 									{card.subtitle}
 								</Typography>
+								{card.pending && filters.geschaeftsjahr && !filtersLoading && !loading.summary && <Button size="small" onClick={handleOpenReport}>Prüfpunkte ansehen</Button>}
 							</CardContent>
 						</Card>
 					))}
@@ -956,8 +1234,8 @@ const AdminGuV = () => {
 													}}
 												>
 													<Stack spacing={0.4}>
-														<Typography variant="body2" fontWeight={700} noWrap sx={{ fontSize: { xs: '0.78rem', sm: '0.875rem' } }}>
-															{entry.beschreibung || 'Keine Beschreibung'}
+														<Typography variant="body2" fontWeight={700} noWrap title={listDescription(entry)} sx={{ fontSize: { xs: '0.78rem', sm: '0.875rem' }, ...(entry.fahrt || entry.strom ? { display: 'flex', maxWidth: { xs: '100%', sm: 280 } } : {}) }}>
+															{listDescriptionContent(entry)}
 														</Typography>
 														<Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'block', sm: 'none' } }}>
 															{formatDate(entry.datum)}
@@ -965,6 +1243,7 @@ const AdminGuV = () => {
 														<Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }} noWrap>
 															{shortId(entry._id)}
 														</Typography>
+														{entry.fahrt && <Typography variant="caption" color="text.secondary">Fahrtkosten · {entry.steuerAbzug == null ? 'Prüfung offen' : 'Abzug bestätigt'}</Typography>}
 													</Stack>
 												</TableCell>
 												<TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
@@ -974,12 +1253,12 @@ const AdminGuV = () => {
 													<Chip
 														size="small"
 														label={entry.typ === 'einnahme' ? 'Einnahme' : (categories.find((category) => category.id === (entry.steuerKategorie || 'rohstoffe'))?.label || 'Kategorie unbekannt')}
-														color={entry.typ === 'einnahme' ? 'success' : 'default'}
+														sx={categoryColor(entry.typ === 'einnahme' ? 'einnahme' : (entry.steuerKategorie || 'rohstoffe'), categories)}
 													/>
 												</TableCell>
 												<TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-													<Typography variant="body2" sx={{ maxWidth: 360 }} noWrap>
-														{entry.beschreibung}
+													<Typography variant="body2" sx={{ maxWidth: 360, ...(entry.fahrt || entry.strom ? { display: 'flex' } : {}) }} noWrap title={entry.fahrt || entry.strom ? listDescription(entry) : undefined}>
+														{entry.fahrt || entry.strom ? listDescriptionContent(entry) : entry.beschreibung}
 													</Typography>
 												</TableCell>
 												<TableCell align="right" sx={{ fontWeight: 700, px: { xs: 1, sm: 2 } }}>
@@ -1019,7 +1298,7 @@ const AdminGuV = () => {
 															</span>
 														</Tooltip>
 														<Tooltip title="Bearbeiten">
-															<IconButton size="small" onClick={() => handleOpenDialog(entry)} sx={{ p: { xs: 0.35, sm: 0.5 } }}>
+															<IconButton size="small" onClick={() => entry.fahrt ? handleOpenFahrt(entry) : entry.strom ? handleOpenStrom(entry) : handleOpenDialog(entry)} sx={{ p: { xs: 0.35, sm: 0.5 } }}>
 																<EditIcon fontSize="small" />
 															</IconButton>
 														</Tooltip>
@@ -1138,6 +1417,22 @@ const AdminGuV = () => {
 								{report.categoryTotals.map((category) => (
 									<Typography key={category.id}>{category.label}: {formatCurrency(category.amount)}{category.line ? ` (ELSTER 2026: Zeile ${category.line}, prüfen)` : ''}{category.pending ? ` – ${category.pending} offen` : ''}</Typography>
 								))}
+								{report.expenses.some((row) => row.source === 'Fahrtkosten') && (
+									<>
+										<Typography variant="h6">Fahrtkosten im Einzelnen</Typography>
+										{report.expenses.filter((row) => row.source === 'Fahrtkosten').map((row) => (
+											<Typography key={row.id} variant="body2">{formatDate(row.date)}: {row.description} – {formatCurrency(row.amount)} ({row.status})</Typography>
+										))}
+									</>
+								)}
+								{report.expenses.some((row) => row.source === 'Stromkosten') && (
+									<>
+										<Typography variant="h6">Stromkosten im Einzelnen</Typography>
+										{report.expenses.filter((row) => row.source === 'Stromkosten').map((row) => (
+											<Typography key={row.id} variant="body2">{formatDate(row.date)}: {row.description} – {formatCurrency(row.amount)} ({row.status})</Typography>
+										))}
+									</>
+								)}
 								{report.warnings.length > 0 ? (
 									<Alert severity="warning">
 										<Typography fontWeight={700}>Prüfpunkte ({report.warnings.length})</Typography>
@@ -1152,6 +1447,88 @@ const AdminGuV = () => {
 					<Button onClick={() => setReportOpen(false)}>Schließen</Button>
 					<Button onClick={() => handleDownloadReport('excel')} disabled={!report || Boolean(reportDownload)} startIcon={<DownloadIcon />}>Excel</Button>
 					<Button onClick={() => handleDownloadReport('pdf')} disabled={!report || Boolean(reportDownload)} startIcon={<PictureAsPdfIcon />}>PDF</Button>
+				</DialogActions>
+			</Dialog>
+
+			<Dialog open={stromOpen} onClose={() => !loading.save && setStromOpen(false)} maxWidth="sm" fullWidth>
+				<DialogTitle>{editingStrom ? 'Stromkosten bearbeiten' : 'Stromkosten erfassen'}</DialogTitle>
+				<DialogContent dividers>
+					<Stack spacing={2}>
+						<Alert severity="info">
+							Nur den betrieblichen, möglichst gemessenen Verbrauch eintragen. Der Preis ist selbst einzugeben;
+							Grundgebühren werden nicht automatisch berücksichtigt. Stromkosten nicht doppelt erfassen.
+							Stromrechnung, Messwerte, Zahlungsdatum und steuerliche Zuordnung bitte prüfen.
+						</Alert>
+						{stromError && <Alert severity="error">{stromError}</Alert>}
+						<TextField required fullWidth label="Gerät / Zweck" inputProps={{ maxLength: 120 }} value={stromForm.geraet} onChange={(event) => setStromForm((prev) => ({ ...prev, geraet: event.target.value }))} />
+						<TextField required fullWidth type="date" label="Zeitraum von" InputLabelProps={{ shrink: true }} value={stromForm.von} onChange={(event) => setStromForm((prev) => ({ ...prev, von: event.target.value }))} />
+						<TextField required fullWidth type="date" label="Zeitraum bis" InputLabelProps={{ shrink: true }} value={stromForm.bis} onChange={(event) => { const bis = event.target.value; setStromForm((prev) => ({ ...prev, bis, datum: stromDatumManuell ? prev.datum : bis })); }} />
+						<TextField required fullWidth type="date" label="Zahlungs-/Belegdatum" InputLabelProps={{ shrink: true }} helperText="Das Zeitraumende wird vorgeschlagen. Bitte das tatsächliche Zahlungs-/Belegdatum prüfen: Es bestimmt das EÜR-Geschäftsjahr." value={stromForm.datum} onChange={(event) => { setStromDatumManuell(true); setStromForm((prev) => ({ ...prev, datum: event.target.value })); }} />
+						<TextField select fullWidth label="Verbrauchsermittlung" value={stromForm.methode} onChange={(event) => setStromForm((prev) => ({ ...prev, methode: event.target.value, verbrauch: '' }))}>
+							<MenuItem value="messung">Verbrauch direkt eingeben</MenuItem>
+							<MenuItem value="berechnet">Aus Betriebsstunden schätzen</MenuItem>
+						</TextField>
+						{stromForm.methode === 'berechnet' ? (
+							<>
+								<TextField required fullWidth label="Betriebsstunden im Zeitraum (h)" inputProps={{ inputMode: 'decimal' }} helperText="Nur die Stunden des gewählten Zeitraums, nicht den gesamten Betriebsstundenzähler eintragen. Bis zu zwei Nachkommastellen." value={stromForm.stunden} onChange={(event) => setStromForm((prev) => ({ ...prev, stunden: event.target.value }))} />
+								<TextField required fullWidth label="Durchschnittliche Leistung (W)" inputProps={{ inputMode: 'decimal' }} helperText="Durchschnittliche Leistungsaufnahme während des Betriebs; bis zu zwei Nachkommastellen." value={stromForm.leistung} onChange={(event) => setStromForm((prev) => ({ ...prev, leistung: event.target.value }))} />
+								<Typography>Geschätzter Verbrauch: <strong>{stromVerbrauch === null ? '–' : `${formatKwh(stromVerbrauch)} kWh`}</strong></Typography>
+							</>
+						) : <TextField required fullWidth label="Betrieblicher Verbrauch (kWh)" inputProps={{ inputMode: 'decimal' }} helperText="Bis zu vier Nachkommastellen." value={stromForm.verbrauch} onChange={(event) => setStromForm((prev) => ({ ...prev, verbrauch: event.target.value }))} />}
+						<TextField required fullWidth label="Strompreis (EUR/kWh)" inputProps={{ inputMode: 'decimal' }} helperText="Bis zu sechs Nachkommastellen; den zutreffenden Preis selbst eintragen." value={stromForm.preis} onChange={(event) => setStromForm((prev) => ({ ...prev, preis: event.target.value }))} />
+						<TextField fullWidth label="Beleg- oder Messhinweis (optional)" inputProps={{ maxLength: 200 }} helperText="Messwerte und weitere Unterlagen bitte aufbewahren." value={stromForm.beleg} onChange={(event) => setStromForm((prev) => ({ ...prev, beleg: event.target.value }))} />
+						<Stack direction="row" spacing={1} alignItems="center">
+							<Button component="label" variant="outlined" startIcon={<UploadFileIcon />}>
+								Belegbild auswählen
+								<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+									const file = event.target.files?.[0];
+									event.target.value = '';
+									if (!file) return;
+									if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+										setStromError('Bitte ein JPG-, PNG- oder WebP-Bild mit höchstens 5 MB auswählen.');
+										return;
+									}
+									setStromError('');
+									setStromBild(file);
+									setStromBildEntfernen(false);
+								}} />
+							</Button>
+							{(stromBild || (editingStrom?.image_url && !stromBildEntfernen)) && <Button onClick={() => { setStromBild(null); setStromBildEntfernen(Boolean(editingStrom?.image_url)); }}>Bild entfernen</Button>}
+						</Stack>
+						<Typography variant="body2">{stromBild ? `Neues Bild: ${stromBild.name}` : editingStrom?.image_url && !stromBildEntfernen ? 'Gespeichertes Belegbild bleibt erhalten.' : stromBildEntfernen ? 'Belegbild wird beim Speichern entfernt.' : 'Optional: JPG, PNG oder WebP bis 5 MB.'}</Typography>
+						<Typography>Berechneter Betrag: <strong>{stromBetrag === null ? '–' : formatCurrency(stromBetrag)}</strong></Typography>
+					</Stack>
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => setStromOpen(false)} disabled={loading.save}>Abbrechen</Button>
+					<Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveStrom} disabled={loading.save}>{loading.save ? 'Speichern...' : 'Speichern'}</Button>
+				</DialogActions>
+			</Dialog>
+
+			<Dialog open={fahrtOpen} onClose={() => !loading.save && setFahrtOpen(false)} maxWidth="sm" fullWidth>
+				<DialogTitle>{editingFahrt ? 'Fahrtkosten bearbeiten' : 'Fahrtkosten erfassen'}</DialogTitle>
+				<DialogContent dividers>
+					<Stack spacing={2}>
+						<Alert severity="info">
+							Nur geschäftliche Auswärtsfahrten mit privatem Pkw. Erfasst werden die tatsächlich gefahrenen Kilometer
+							(gegebenenfalls Hin- und Rückfahrt) mit vorgeschlagenen 0,30 EUR/km. Satz und Abziehbarkeit für das
+							Steuerjahr bitte prüfen. Fahrten zur Betriebsstätte und andere Fahrzeuge
+							können anders behandelt werden. Keine Kosten für dieselbe Fahrt doppelt erfassen.
+						</Alert>
+						{fahrtError && <Alert severity="error">{fahrtError}</Alert>}
+						<TextField required fullWidth type="date" label="Fahrtdatum" InputLabelProps={{ shrink: true }} value={fahrtForm.datum} onChange={(event) => handleFahrtChange('datum', event.target.value)} />
+						<TextField required fullWidth label="Start" inputProps={{ maxLength: 120 }} value={fahrtForm.start} onChange={(event) => handleFahrtChange('start', event.target.value)} />
+						<TextField required fullWidth label="Ziel" inputProps={{ maxLength: 120 }} value={fahrtForm.ziel} onChange={(event) => handleFahrtChange('ziel', event.target.value)} />
+						<TextField required fullWidth label="Geschäftlicher Anlass" inputProps={{ maxLength: 120 }} value={fahrtForm.anlass} onChange={(event) => handleFahrtChange('anlass', event.target.value)} />
+						<TextField required fullWidth label="Tatsächlich gefahrene Kilometer" inputProps={{ inputMode: 'decimal' }} helperText="Gesamtstrecke, einschließlich Rückfahrt falls gefahren." value={fahrtForm.kilometer} onChange={(event) => handleFahrtChange('kilometer', event.target.value)} />
+						<Typography>Berechneter Betrag: <strong>{fahrtbetrag(fahrtForm.kilometer) === null ? '–' : formatCurrency(fahrtbetrag(fahrtForm.kilometer))}</strong></Typography>
+						<FormControlLabel control={<Checkbox checked={fahrtForm.bestaetigt} onChange={(event) => handleFahrtChange('bestaetigt', event.target.checked)} />} label="Ich habe die steuerliche Abziehbarkeit geprüft und bestätige den berechneten Betrag für den Jahresbericht." />
+						<Typography variant="caption">Ohne Bestätigung wird die Fahrt gespeichert, aber im Jahresbericht als Prüfpunkt nicht eingerechnet. Änderungen setzen die Bestätigung zurück.</Typography>
+					</Stack>
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => setFahrtOpen(false)} disabled={loading.save}>Abbrechen</Button>
+					<Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveFahrt} disabled={loading.save}>{loading.save ? 'Speichern...' : 'Speichern'}</Button>
 				</DialogActions>
 			</Dialog>
 
@@ -1195,12 +1572,22 @@ const AdminGuV = () => {
 											{categories.map((category) => <MenuItem key={category.id} value={category.id}>{category.label}</MenuItem>)}
 										</TextField>
 									</Grid>
-									{categories.find((category) => category.id === formData.steuerKategorie)?.review && (
-										<Grid item xs={12} md={6}>
-											<TextField fullWidth label="Geprüfter abziehbarer Betrag (EUR)" value={formData.steuerAbzug}
-												helperText="Leer lassen, bis der Abzug geprüft ist. Abschreibungen bitte je Steuerjahr erfassen."
-												onChange={(event) => handleFormChange('steuerAbzug', event.target.value)} />
-										</Grid>
+									{(categories.find((category) => category.id === formData.steuerKategorie)?.review ||
+										categories.find((category) => category.id === formData.steuerKategorie)?.manualDeduction) && (
+										<>
+											<Grid item xs={12} md={6}>
+												<TextField fullWidth label="Abziehbarer Betrag (EUR)" value={formData.steuerAbzug}
+													helperText={formData.steuerKategorie === 'fahrtkosten'
+														? 'Den Betrag eingeben und die Abziehbarkeit bestätigen; sonst bleibt die Fahrt offen.'
+														: 'Optional: leer bedeutet voller Betrag. Abschreibungen und Teilabzüge steuerlich prüfen und je Jahr eintragen.'}
+													onChange={(event) => handleFormChange('steuerAbzug', event.target.value)} />
+											</Grid>
+											{formData.steuerKategorie === 'fahrtkosten' && (
+												<Grid item xs={12}>
+													<FormControlLabel control={<Checkbox checked={formData.fahrtAbzugBestaetigt} onChange={(event) => handleFormChange('fahrtAbzugBestaetigt', event.target.checked)} />} label="Ich habe die steuerliche Abziehbarkeit der Fahrtkosten geprüft und bestätige den abziehbaren Betrag." />
+												</Grid>
+											)}
+										</>
 									)}
 								</>
 							) : (

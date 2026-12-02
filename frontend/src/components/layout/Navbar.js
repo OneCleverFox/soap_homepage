@@ -324,7 +324,7 @@ const Navbar = () => {
     { label: 'Lager', path: '/admin/lager', icon: '🏪' },
     { label: 'Benutzer', path: '/admin/benutzer', icon: '👥' },
     { label: 'Warenberechnung', path: '/admin/warenberechnung', icon: '📈' },
-    { label: 'Einnahmen-Überschuss-Rechnung (EÜR)', path: '/admin/guv-rechnung', icon: '📊' },
+    { label: 'Einnahmen-Überschuss-Rechnung (EÜR)', path: '/admin/einnahmen-ueberschuss-rechnung', icon: '📊' },
     { label: 'Rechnung erstellen', path: '/admin/create-invoice', icon: '📄' },
     { label: 'Rechnungen verwalten', path: '/admin/invoice-list', icon: '🧾' },
     { label: 'Service&Leistung', path: '/admin/service-leistungen', icon: '🛠️' },

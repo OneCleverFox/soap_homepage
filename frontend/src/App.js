@@ -301,7 +301,7 @@ function App() {
             }
           />
           <Route
-            path="/admin/guv-rechnung"
+            path="/admin/einnahmen-ueberschuss-rechnung"
             element={
               <>
                 <Navbar />
@@ -310,6 +310,10 @@ function App() {
                 </ProtectedRoute>
               </>
             }
+          />
+          <Route
+            path="/admin/guv-rechnung"
+            element={<Navigate to="/admin/einnahmen-ueberschuss-rechnung" replace />}
           />
           <Route
             path="/admin/warenkorb"

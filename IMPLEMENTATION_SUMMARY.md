@@ -100,9 +100,9 @@ $100 USD:
 
 ## 🚀 Wie man es nutzt
 
-### 1. GUV-Rechnung mit Dollar hochladen
+### 1. Einnahmen-Überschuss-Rechnung mit Dollar hochladen
 ```
-1. http://localhost:3001/admin/guv-rechnung
+1. http://localhost:3001/admin/einnahmen-ueberschuss-rechnung
 2. Klick auf "PDF hochladen"
 3. Wähle eine Dollar-Rechnung (wie die Railway-Invoice)
 4. System analysiert automatisch
@@ -241,5 +241,5 @@ EUR = Math.round(EUR × 100) / 100  // 2 Dezimalstellen
 ---
 
 **Status:** ✅ Production Ready
-**Deployment:** Ready to use on http://localhost:3001/admin/guv-rechnung
+**Deployment:** Ready to use on http://localhost:3001/admin/einnahmen-ueberschuss-rechnung
 **Tester:** Laden Sie die Railway-PDF hoch und schauen Sie sich den Alert an! 🎉

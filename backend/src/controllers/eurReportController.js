@@ -4,6 +4,7 @@ const GuVRechnung = require('../models/GuVRechnung');
 const Invoice = require('../models/Invoice');
 const categories = require('../services/eurCategories');
 const { buildEurReport } = require('../services/eurReport');
+const { buildFilterOptions } = require('../services/eurFilters');
 
 async function loadReport(req) {
   const year = Number(req.query.year);
@@ -16,7 +17,7 @@ async function loadReport(req) {
   const end = new Date(Date.UTC(year + 1, 0, 1));
   const [entries, invoices] = await Promise.all([
     GuVRechnung.find({ $or: [{ datum: { $gte: start, $lt: end } }, { geschaeftsjahr: year }, { datum: null, geschaeftsjahr: null }] })
-      .select('datum typ betrag beschreibung referenznummer steuerlaufnummer steuerKategorie steuerAbzug einnahmeZahlstatus einnahmeEigenstaendig invoiceId').lean(),
+      .select('datum typ betrag beschreibung referenznummer steuerlaufnummer steuerKategorie steuerAbzug einnahmeZahlstatus einnahmeEigenstaendig invoiceId fahrt strom').lean(),
     Invoice.find({}).select('invoiceNumber dates.invoiceDate status payment amounts.total customer.customerData.company customer.customerData.firstName customer.customerData.lastName source').lean()
   ]);
   return buildEurReport(year, entries, invoices);
@@ -28,6 +29,23 @@ function failure(res, error) {
 }
 
 exports.categories = (_req, res) => res.json({ success: true, data: categories });
+
+exports.filterOptions = async (_req, res) => {
+  try {
+    const yearOf = (path) => ({ $cond: [{ $eq: [{ $type: path }, 'date'] }, { $year: path }, null] });
+    const [entries, invoices] = await Promise.all([
+      GuVRechnung.aggregate([{ $group: { _id: { year: '$geschaeftsjahr', typ: '$typ', category: '$steuerKategorie' } } }]),
+      Invoice.aggregate([
+        { $project: { invoiceYear: yearOf('$dates.invoiceDate'), paidYear: yearOf('$payment.paidDate') } },
+        { $group: { _id: { invoiceYear: '$invoiceYear', paidYear: '$paidYear' } } }
+      ])
+    ]);
+    res.json({ success: true, data: buildFilterOptions(entries, invoices) });
+  } catch (error) {
+    console.error('EÜR-Filter konnten nicht geladen werden:', error);
+    res.status(500).json({ success: false, message: 'EÜR-Filter konnten nicht geladen werden.' });
+  }
+};
 
 exports.preview = async (req, res) => {
   try {

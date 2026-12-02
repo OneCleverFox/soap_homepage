@@ -94,7 +94,7 @@ function buildEurReport(year, entries, invoices) {
     if (!category || !validAmount) {
       deductible = null;
       status = 'Kategorie oder Betrag prüfen';
-    } else if (category.review) {
+    } else if (category.review || (category.manualDeduction && entry.steuerAbzug != null)) {
       const value = entry.steuerAbzug;
       if (value == null || !Number.isFinite(Number(value)) || Number(value) < 0 || cents(value) > cents(amount)) {
         deductible = null;
@@ -106,7 +106,7 @@ function buildEurReport(year, entries, invoices) {
     }
     if (deductible === null) warnings.push(`Ausgabe ${base.reference || base.id}: ${status}; nicht eingerechnet.`);
     expenses.push({
-      ...base, source: 'EÜR-Beleg', category: category?.label || 'Unbekannte Kategorie',
+      ...base, source: entry.fahrt ? 'Fahrtkosten' : entry.strom ? 'Stromkosten' : 'EÜR-Beleg', category: category?.label || 'Unbekannte Kategorie',
       categoryId: category?.id || '', line: year === 2026 ? (category?.line2026 || '') : '',
       deductible, included: deductible !== null, status
     });
