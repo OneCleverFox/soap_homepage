@@ -10,7 +10,8 @@ const CATEGORY_LABELS = {
 // Spaltenreihenfolge des Meta-Katalog-Feeds (Commerce Manager / WhatsApp Business)
 const FEED_COLUMNS = [
   'id', 'title', 'description', 'availability', 'condition', 'price', 'link', 'image_link',
-  'additional_image_link', 'brand', 'sale_price', 'sale_price_effective_date', 'product_type', 'quantity_to_sell_on_facebook'
+  'additional_image_link', 'brand', 'sale_price', 'sale_price_effective_date', 'product_type', 'quantity_to_sell_on_facebook',
+  'custom_label_0', 'custom_label_1'
 ];
 
 const plainText = (value) => String(value || '')
@@ -64,7 +65,10 @@ function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = 
       sale_price: saleActive ? money(pricing.effectivePrice) : '',
       sale_price_effective_date: saleActive ? `${saleStart}/${saleEnd}` : '',
       product_type: CATEGORY_LABELS[product.kategorie] || 'Sonstiges',
-      quantity_to_sell_on_facebook: String(stock)
+      quantity_to_sell_on_facebook: String(stock),
+      // Für automatisch gefilterte Sets/Kollektionen im Commerce Manager (Kategorie bzw. laufender Sale)
+      custom_label_0: CATEGORY_LABELS[product.kategorie] || 'Sonstiges',
+      custom_label_1: saleActive ? 'Sale' : ''
     });
   }
   return { rows, skipped };

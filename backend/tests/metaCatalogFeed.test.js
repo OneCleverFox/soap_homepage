@@ -30,7 +30,9 @@ test('Aktive Produkte werden mit Pflichtfeldern, Bestand und Bild-URLs für Meta
     sale_price: '',
     sale_price_effective_date: '',
     product_type: '3D-Druck',
-    quantity_to_sell_on_facebook: '3'
+    quantity_to_sell_on_facebook: '3',
+    custom_label_0: '3D-Druck',
+    custom_label_1: ''
   });
 });
 
@@ -54,8 +56,10 @@ test('Ein laufender Sale erscheint als sale_price mit Zeitraum', () => {
   assert.equal(rows[0].price, '20.00 EUR');
   assert.equal(rows[0].sale_price, '16.00 EUR');
   assert.equal(rows[0].sale_price_effective_date, '2026-12-01T00:00+00:00/2026-12-31T23:00+00:00');
+  assert.equal(rows[0].custom_label_1, 'Sale');
   const expired = buildMetaFeedRows([product({ preis: 20, sale: { ...sale, endsAt: '2026-12-02T00:00:00Z' } })], new Map(), options);
   assert.equal(expired.rows[0].sale_price, '');
+  assert.equal(expired.rows[0].custom_label_1, '');
 });
 
 test('CSV enthält die Kopfzeile und maskiert Anführungszeichen und Kommas', () => {
