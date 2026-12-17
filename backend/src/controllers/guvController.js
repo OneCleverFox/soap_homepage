@@ -2759,7 +2759,8 @@ async function renderFirstPdfPageToImageBuffer(pdfBuffer, options = {}) {
 async function analyzeReceiptPdfWithPdfParse(pdfBuffer, options = {}) {
   const debugEnabled = Boolean(options?.debugEnabled);
   try {
-    const parsed = await pdfParse(pdfBuffer);
+    // pdf-parse liest Node-Buffer teils mit falschem Versatz ("bad XRef entry"); eine Uint8Array-Kopie ist zuverlässig.
+    const parsed = await pdfParse(new Uint8Array(pdfBuffer));
     const extractedText = (parsed.text || '').trim();
 
     if (!extractedText) {

@@ -120,7 +120,7 @@ test('Excel und mehrseitiges PDF enthalten Einzelpositionen und Prüfpunkte', as
     const pdf = response();
     await controller.pdf({ query: { year: '2026' } }, pdf);
     assert.equal(pdf.statusCode, 200);
-    const parsed = await pdfParse(pdf.body);
+    const parsed = await pdfParse(new Uint8Array(pdf.body));
     assert.ok(parsed.numpages > 1);
     assert.match(parsed.text, /Ausgabe-99/);
     assert.match(parsed.text, /Prüfpunkte/);
