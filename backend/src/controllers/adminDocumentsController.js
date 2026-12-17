@@ -26,8 +26,8 @@ function deepClone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function sanitizeGroups(groups, fallback = ['seife', 'werkstuck', 'schmuck']) {
-  const allowed = ['seife', 'werkstuck', 'schmuck'];
+function sanitizeGroups(groups, fallback = ['seife', 'werkstuck', 'schmuck', 'druck3d']) {
+  const allowed = ['seife', 'werkstuck', 'schmuck', 'druck3d'];
   const cleaned = (Array.isArray(groups) ? groups : []).filter((item) => allowed.includes(item));
   return cleaned.length > 0 ? [...new Set(cleaned)] : fallback;
 }
@@ -89,7 +89,8 @@ function applyPrefill(templateContent, prefill, documentType) {
   const labels = {
     seife: 'Seife',
     werkstuck: 'Werkstuecke',
-    schmuck: 'Schmuck'
+    schmuck: 'Schmuck',
+    druck3d: '3D-Druck'
   };
   const groupsLabel = groups.map((item) => labels[item] || item).join(', ');
 
@@ -414,6 +415,7 @@ async function getDocumentTypes(req, res) {
         seife: 'entfällt',
         werkstuck: 'entfällt',
         schmuck: 'entfällt',
+        druck3d: 'entfällt',
         kosmetik: 'entfällt'
       }
     }));

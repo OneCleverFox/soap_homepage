@@ -365,6 +365,9 @@ async function connectToMongoDB(retries = 5, delay = 5000) {
 // Starte MongoDB Verbindung
 connectToMongoDB();
 
+// Belegnummern der offenen Geschäftsjahre beim Start und danach täglich auf Lückenlosigkeit prüfen
+require('./services/belegnummern').startBelegnummernCheck();
+
 // MongoDB Verbindungsevents überwachen - stille Überwachung
 mongoose.connection.on('connected', () => {
   if (!startupLogger.checks.find(c => c.name.includes('MongoDB'))) {
@@ -403,6 +406,7 @@ app.use('/api/inquiries', checkDatabaseConnection, inquiriesRoutes);
 app.use('/api/dashboard', checkDatabaseConnection, dashboardRoutes);
 app.use('/api/debug', checkDatabaseConnection, debugRoutes);
 app.use('/api/portfolio', checkDatabaseConnection, portfolioRoutes);
+app.use('/api/feeds', checkDatabaseConnection, require('./routes/feeds'));
 app.use('/api/rohseife', checkDatabaseConnection, rohseifeRoutes);
 app.use('/api/duftoele', checkDatabaseConnection, duftoeleRoutes);
 app.use('/api/verpackungen', checkDatabaseConnection, verpackungenRoutes);

@@ -1,0 +1,67 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { act as legacyAct } from 'react-dom/test-utils';
+import { MemoryRouter } from 'react-router-dom';
+import ProductsPage from './ProductsPage';
+import { portfolioAPI } from '../services/api';
+
+jest.mock('../services/api', () => ({ portfolioAPI: { getWithPrices: jest.fn() } }));
+jest.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+jest.mock('../contexts/CartContext', () => ({ useCart: () => ({ addToCart: jest.fn() }) }));
+jest.mock('../hooks/useNetworkStatus', () => ({ useNetworkStatus: () => ({ isOnline: true, isSlowConnection: false }) }));
+jest.mock('../services/stockEventService', () => ({ __esModule: true, default: { subscribe: () => () => {} } }));
+jest.mock('../components/LazyImage', () => ({ __esModule: true, default: () => null }));
+jest.mock('react-hot-toast', () => ({ __esModule: true, default: { success: jest.fn(), error: jest.fn() } }));
+
+const previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
+const act = React.act || legacyAct;
+beforeAll(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; });
+afterAll(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment; });
+
+const product = (extra) => ({
+  _id: 'x', gramm: 100, preis: 10, verkaufspreis: 10, basispreis: 10, aktiv: true,
+  bestand: { verfuegbar: true, menge: 4 }, sale: {}, bilder: { hauptbild: { url: '/img' }, galerie: [] }, ...extra
+});
+
+const renderPage = async (url) => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(<MemoryRouter initialEntries={[url]}><ProductsPage /></MemoryRouter>); });
+  return { container, unmount: async () => { await act(async () => { root.unmount(); }); container.remove(); } };
+};
+
+beforeEach(() => {
+  sessionStorage.clear();
+  portfolioAPI.getWithPrices.mockResolvedValue({ data: { data: [
+    product({ _id: 'a', name: 'Lavendel Seife', kategorie: 'seife', seife: 'Olive', aroma: 'Lavendel' }),
+    product({ _id: 'b', name: 'Drachen-Figur', kategorie: 'druck3d', preis: 14.9, verkaufspreis: 14.9, basispreis: 14.9,
+      druckDetails: { material: 'PLA', farbe: 'Schwarz' } })
+  ] } });
+});
+
+test('Die Kategorie 3D-Druck zeigt nur 3D-Drucke mit Material und eigener Überschrift', async () => {
+  const page = await renderPage('/produkte?kategorie=druck3d');
+  try {
+    expect(page.container.textContent).toContain('Drachen-Figur');
+    expect(page.container.textContent).not.toContain('Lavendel Seife');
+    expect(page.container.querySelector('h1').textContent).toBe('3D-Druck');
+    expect(page.container.textContent).toContain('1 3D-Drucke verfügbar');
+    expect(page.container.textContent).toContain('Material: PLA · Schwarz');
+    expect(page.container.textContent).not.toContain('Rohseife');
+    expect(page.container.textContent.replace(/\u00a0/g, ' ')).toContain('14.90 €');
+  } finally {
+    await page.unmount();
+  }
+});
+
+test('Alle Produkte enthalten 3D-Drucke und die Kategorie-Auswahl bietet 3D-Druck an', async () => {
+  const page = await renderPage('/produkte');
+  try {
+    expect(page.container.textContent).toContain('Drachen-Figur');
+    expect(page.container.textContent).toContain('Lavendel Seife');
+    expect(page.container.textContent).toContain('Individuelle Objekte aus dem 3D-Drucker');
+  } finally {
+    await page.unmount();
+  }
+});

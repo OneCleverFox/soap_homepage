@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 
+// Kategorien ohne Seifen-Rezeptur: Seife, Aroma, Seifenform und Verpackung sind dort nicht erforderlich
+const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d'];
+
 const portfolioSchema = new mongoose.Schema({
   name: {
     type: String,
@@ -17,7 +20,7 @@ const portfolioSchema = new mongoose.Schema({
     validate: {
       validator: function(v) {
         // Werkstücke und Schmuck benötigen keine Seife
-        if (this.kategorie === 'werkstuck' || this.kategorie === 'schmuck') return true;
+        if (NON_SOAP_CATEGORIES.includes(this.kategorie)) return true;
         return this.kategorie === 'seife' ? !!v && v.trim().length > 0 : true;
       },
       message: 'Seife ist für Seifen-Kategorie erforderlich'
@@ -60,7 +63,7 @@ const portfolioSchema = new mongoose.Schema({
     type: String,
     validate: {
       validator: function(v) {
-        if (this.kategorie === 'werkstuck' || this.kategorie === 'schmuck') return true;
+        if (NON_SOAP_CATEGORIES.includes(this.kategorie)) return true;
         return this.kategorie === 'seife' ? !!v && v.trim().length > 0 : true;
       },
       message: 'Aroma ist für Seifen-Kategorie erforderlich'
@@ -72,7 +75,7 @@ const portfolioSchema = new mongoose.Schema({
   kategorie: {
     type: String,
     required: true,
-    enum: ['seife', 'werkstuck', 'schmuck'],
+    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d'],
     default: 'seife'
     // Index wird unten per portfolioSchema.index() definiert
   },
@@ -80,7 +83,7 @@ const portfolioSchema = new mongoose.Schema({
     type: String,
     validate: {
       validator: function(v) {
-        if (this.kategorie === 'werkstuck' || this.kategorie === 'schmuck') return true;
+        if (NON_SOAP_CATEGORIES.includes(this.kategorie)) return true;
         return this.kategorie === 'seife' ? !!v && v.trim().length > 0 : true;
       },
       message: 'Seifenform ist für Seifen-Kategorie erforderlich'
@@ -128,7 +131,7 @@ const portfolioSchema = new mongoose.Schema({
     type: String,
     validate: {
       validator: function(v) {
-        if (this.kategorie === 'werkstuck' || this.kategorie === 'schmuck') return true;
+        if (NON_SOAP_CATEGORIES.includes(this.kategorie)) return true;
         return this.kategorie === 'seife' ? !!v && v.trim().length > 0 : true;
       },
       message: 'Verpackung ist für Seifen-Kategorie erforderlich'
@@ -367,6 +370,44 @@ const portfolioSchema = new mongoose.Schema({
       type: String,
       default: '',
       trim: true
+    }
+  },
+
+  // ── 3D-Druck-spezifische Details ────────────────────────────────────────────
+  // Gewicht (gramm), Abmessungen und Verkaufspreis (preis) nutzen die gemeinsamen Felder.
+  druckDetails: {
+    material: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 100
+    },
+    farbe: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 100
+    },
+    schichthoehe: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    nachbearbeitung: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 200
+    },
+    temperaturbestaendigkeit: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    // Hinweis "Nicht für Kinder geeignet" (steuert im Admin Zielgruppe und Warnhinweise)
+    nichtFuerKinder: {
+      type: Boolean,
+      default: true
     }
   },
 

@@ -38,6 +38,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import toast from 'react-hot-toast';
 import LazyImage from '../components/LazyImage';
+import { DRUCK3D, druckDetailsRows } from '../utils/productCategories';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
@@ -404,7 +405,21 @@ const ProductDetailPage = () => {
             </Box>
 
             {/* Kategorie-spezifische Informationen */}
-            {product.kategorie === 'werkstuck' ? (
+            {product.kategorie === DRUCK3D ? (
+              <>
+                {druckDetailsRows(product.druckDetails, product.abmessungen)
+                  .filter((row) => row.label === 'Material' || row.label === 'Farbe')
+                  .map((row) => (
+                    <Box key={row.label} display="flex" alignItems="center">
+                      <Category sx={{ mr: 2, color: 'primary.main' }} />
+                      <Box>
+                        <Typography variant="body2" color="text.secondary">{row.label}</Typography>
+                        <Typography fontWeight="bold">{row.value}</Typography>
+                      </Box>
+                    </Box>
+                  ))}
+              </>
+            ) : product.kategorie === 'werkstuck' ? (
               <>
                 <Box display="flex" alignItems="center">
                   <Build sx={{ mr: 2, color: 'primary.main' }} />
@@ -608,6 +623,24 @@ const ProductDetailPage = () => {
             <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
               <Typography variant="h5" fontWeight="bold" gutterBottom>Besonderheiten</Typography>
               <Typography sx={{ whiteSpace: 'pre-line' }}>{product.beschreibung.besonderheiten}</Typography>
+            </Paper>
+          )}
+
+          {/* ── 3D-Druck-spezifische Informationen ─────────────────────────── */}
+          {product.kategorie === DRUCK3D && druckDetailsRows(product.druckDetails, product.abmessungen).length > 0 && (
+            <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <StoreIcon color="primary" />
+                <Typography variant="h5" fontWeight="bold">3D-Druck-Details</Typography>
+              </Box>
+              <Grid container spacing={2}>
+                {druckDetailsRows(product.druckDetails, product.abmessungen).map((row) => (
+                  <Grid item xs={12} sm={6} key={row.label}>
+                    <Typography variant="body2" color="text.secondary">{row.label}</Typography>
+                    <Typography fontWeight="medium">{row.value}</Typography>
+                  </Grid>
+                ))}
+              </Grid>
             </Paper>
           )}
 

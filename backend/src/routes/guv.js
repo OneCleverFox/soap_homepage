@@ -30,6 +30,8 @@ router.get('/filter-options', eurReportController.filterOptions);
 router.get('/annual-report', eurReportController.preview);
 router.get('/annual-report/excel', eurReportController.excel);
 router.get('/annual-report/pdf', eurReportController.pdf);
+router.get('/year-status', eurReportController.yearStatus);
+router.put('/year-status', eurReportController.setYearStatus);
 router.post('/fahrtkosten', fahrtkostenController.create);
 router.put('/fahrtkosten/:id', fahrtkostenController.update);
 router.post('/stromkosten', stromBelegUpload, stromkostenController.create);

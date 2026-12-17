@@ -50,6 +50,9 @@ const normalizeCartCategory = (category) => {
   if (normalized === 'schmuck') {
     return 'schmuck';
   }
+  if (normalized === 'druck3d') {
+    return 'druck3d';
+  }
   return 'seife';
 };
 

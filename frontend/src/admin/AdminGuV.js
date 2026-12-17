@@ -20,6 +20,7 @@ import {
 	MenuItem,
 	Paper,
 	Stack,
+	Switch,
 	Table,
 	TableBody,
 	TableCell,
@@ -227,6 +228,11 @@ const AdminGuV = () => {
 	const [reportOpen, setReportOpen] = useState(false);
 	const [reportLoading, setReportLoading] = useState(false);
 	const [reportDownload, setReportDownload] = useState('');
+	const [reportEntryLoading, setReportEntryLoading] = useState('');
+	const [yearStatus, setYearStatus] = useState({ year: null, closed: false, closedAt: null });
+	const [yearConfirmTarget, setYearConfirmTarget] = useState(null);
+	const [yearSaving, setYearSaving] = useState(false);
+	const yearClosed = Boolean(yearStatus.closed && yearStatus.year === filters.geschaeftsjahr);
 	const [reportError, setReportError] = useState('');
 	const [report, setReport] = useState(null);
 	const [editingEntry, setEditingEntry] = useState(null);
@@ -267,10 +273,11 @@ const AdminGuV = () => {
 			});
 	}, []);
 
-	const loadFilterOptions = useCallback(async (preferredYear, resetCategory = false) => {
+	// `silent` aktualisiert im Hintergrund: Die vorhandenen Werte bleiben sichtbar, es gibt keinen Ladezustand.
+	const loadFilterOptions = useCallback(async (preferredYear, resetCategory = false, { silent = false } = {}) => {
 		const request = ++filterRequestRef.current;
 		try {
-			setFiltersLoading(true);
+			if (!silent) setFiltersLoading(true);
 			const response = await api.get('/guv-rechnung/filter-options');
 			if (!response.data?.success || !Array.isArray(response.data.data)) throw new Error('Ungültige Filterdaten.');
 			if (filterRequestRef.current !== request) return;
@@ -281,10 +288,8 @@ const AdminGuV = () => {
 				const desired = preferredYear || prev.geschaeftsjahr || new Date().getFullYear();
 				const selected = options.find((item) => item.year === desired) || options[0];
 				const year = selected?.year || '';
-				return {
-					geschaeftsjahr: year,
-					kategorie: !resetCategory && year === prev.geschaeftsjahr && selected?.kategorien.includes(prev.kategorie) ? prev.kategorie : ''
-				};
+				const kategorie = !resetCategory && year === prev.geschaeftsjahr && selected?.kategorien.includes(prev.kategorie) ? prev.kategorie : '';
+				return year === prev.geschaeftsjahr && kategorie === prev.kategorie ? prev : { geschaeftsjahr: year, kategorie };
 			});
 		} catch (error) {
 			if (filterRequestRef.current !== request) return;
@@ -297,14 +302,14 @@ const AdminGuV = () => {
 
 	useEffect(() => { loadFilterOptions(); }, [loadFilterOptions]);
 
-	const loadInvoiceStats = useCallback(async () => {
+	const loadInvoiceStats = useCallback(async ({ silent = false } = {}) => {
 		const currentRequest = ++summaryRequestRef.current;
 		if (!filters.geschaeftsjahr) {
 			setLoading((prev) => ({ ...prev, summary: false }));
 			return;
 		}
 		try {
-			setLoading((prev) => ({ ...prev, summary: true }));
+			if (!silent) setLoading((prev) => ({ ...prev, summary: true }));
 			const [statsResponse, reportResponse] = await Promise.all([
 				api.get('/admin/invoices/stats', { params: { year: filters.geschaeftsjahr } }),
 				api.get('/guv-rechnung/annual-report', { params: { year: filters.geschaeftsjahr } })
@@ -338,7 +343,7 @@ const AdminGuV = () => {
 		}
 	}, [filters.geschaeftsjahr]);
 
-	const loadGuvRechnungen = useCallback(async () => {
+	const loadGuvRechnungen = useCallback(async ({ silent = false } = {}) => {
 		const currentRequest = ++requestRef.current;
 		requestRef.current = currentRequest;
 		if (!filters.geschaeftsjahr) {
@@ -349,7 +354,7 @@ const AdminGuV = () => {
 		}
 
 		try {
-			setLoading((prev) => ({ ...prev, list: true }));
+			if (!silent) setLoading((prev) => ({ ...prev, list: true }));
 			setErrors((prev) => ({ ...prev, list: '' }));
 
 			const params = {
@@ -393,6 +398,57 @@ const AdminGuV = () => {
 	useEffect(() => {
 		loadInvoiceStats();
 	}, [loadInvoiceStats]);
+
+	const loadYearStatus = useCallback(async () => {
+		const year = filters.geschaeftsjahr;
+		if (!year) {
+			setYearStatus({ year: null, closed: false, closedAt: null });
+			return;
+		}
+		try {
+			const response = await api.get('/guv-rechnung/year-status', { params: { year } });
+			const status = response.data?.data;
+			if (!response.data?.success || typeof status?.closed !== 'boolean') throw new Error('Ungültiger Jahresstatus.');
+			setYearStatus({ year, closed: status.closed, closedAt: status.closedAt || null });
+		} catch (error) {
+			console.error('Status des Geschäftsjahres konnte nicht geladen werden:', error);
+			setYearStatus({ year, closed: false, closedAt: null });
+		}
+	}, [filters.geschaeftsjahr]);
+
+	useEffect(() => {
+		loadYearStatus();
+	}, [loadYearStatus]);
+
+	const handleConfirmYearStatus = useCallback(async () => {
+		const closed = yearConfirmTarget;
+		if (typeof closed !== 'boolean') return;
+		const year = filters.geschaeftsjahr;
+		setYearSaving(true);
+		try {
+			const response = await api.put('/guv-rechnung/year-status', { year, closed, confirm: true });
+			if (!response.data?.success) throw new Error('Status konnte nicht geändert werden.');
+			toast.success(closed ? `Geschäftsjahr ${year} wurde abgeschlossen.` : `Geschäftsjahr ${year} wurde wieder geöffnet.`);
+			setYearConfirmTarget(null);
+			await loadYearStatus();
+			await loadGuvRechnungen({ silent: true });
+		} catch (error) {
+			console.error('Status des Geschäftsjahres konnte nicht geändert werden:', error);
+			toast.error(error?.response?.data?.message || 'Status des Geschäftsjahres konnte nicht geändert werden.');
+		} finally {
+			setYearSaving(false);
+		}
+	}, [yearConfirmTarget, filters.geschaeftsjahr, loadYearStatus, loadGuvRechnungen]);
+
+	// Aktualisiert nach dem Speichern nur die betroffenen Daten im Hintergrund. Neue Einträge setzen Filter und Seite
+	// zurück, damit sie sichtbar sind; bei Änderungen bleiben Filter, Seite und Scrollposition erhalten.
+	const refreshAfterSave = useCallback(async (year, isNew) => {
+		await loadFilterOptions(year, isNew, { silent: true });
+		const sameYear = year === filters.geschaeftsjahr;
+		if (isNew) setPagination((prev) => ({ ...prev, page: 0 }));
+		if (sameYear && (!isNew || (!filters.kategorie && pagination.page === 0))) await loadGuvRechnungen({ silent: true });
+		if (sameYear) await loadInvoiceStats({ silent: true });
+	}, [filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
 
 	const resetDialogState = useCallback(() => {
 		if (localPreview.imageUrl) {
@@ -482,19 +538,14 @@ const AdminGuV = () => {
 			setFahrtOpen(false);
 			toast.success('Fahrtkosten wurden gespeichert.');
 			const year = Number(fahrtForm.datum.slice(0, 4));
-			await loadFilterOptions(year, true);
-			setPagination((prev) => ({ ...prev, page: 0 }));
-			if (year === filters.geschaeftsjahr && !filters.kategorie && pagination.page === 0) {
-				await loadGuvRechnungen();
-			}
-			if (year === filters.geschaeftsjahr) await loadInvoiceStats();
+			await refreshAfterSave(year, !editingFahrt);
 		} catch (error) {
 			console.error('Fahrtkosten konnten nicht gespeichert werden:', error);
 			setFahrtError(error?.response?.data?.message || 'Fahrtkosten konnten nicht gespeichert werden.');
 		} finally {
 			setLoading((prev) => ({ ...prev, save: false }));
 		}
-	}, [editingFahrt, fahrtForm, filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
+	}, [editingFahrt, fahrtForm, refreshAfterSave]);
 
 	const handleOpenStrom = useCallback((entry = null) => {
 		setEditingStrom(entry);
@@ -538,17 +589,14 @@ const AdminGuV = () => {
 			setStromOpen(false);
 			toast.success('Stromkosten wurden gespeichert.');
 			const year = Number(stromForm.datum.slice(0, 4));
-			await loadFilterOptions(year, true);
-			setPagination((prev) => ({ ...prev, page: 0 }));
-			if (year === filters.geschaeftsjahr && !filters.kategorie && pagination.page === 0) await loadGuvRechnungen();
-			if (year === filters.geschaeftsjahr) await loadInvoiceStats();
+			await refreshAfterSave(year, !editingStrom);
 		} catch (error) {
 			console.error('Stromkosten konnten nicht gespeichert werden:', error);
 			setStromError(error?.response?.data?.message || 'Stromkosten konnten nicht gespeichert werden.');
 		} finally {
 			setLoading((prev) => ({ ...prev, save: false }));
 		}
-	}, [editingStrom, stromForm, stromBetrag, stromBild, stromBildEntfernen, filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
+	}, [editingStrom, stromForm, stromBetrag, stromBild, stromBildEntfernen, refreshAfterSave]);
 
 	const handleImageUpload = useCallback(
 		(event) => {
@@ -722,6 +770,7 @@ const AdminGuV = () => {
 			setLoading((prev) => ({ ...prev, save: true }));
 			setErrors((prev) => ({ ...prev, form: '' }));
 
+			const isNew = !editingEntry?._id;
 			if (editingEntry?._id) {
 				await api.put(`/guv-rechnung/${editingEntry._id}`, payload);
 				toast.success('EÜR-Eintrag wurde aktualisiert.');
@@ -732,10 +781,7 @@ const AdminGuV = () => {
 
 			handleCloseDialog();
 			const year = Number(payload.datum.slice(0, 4));
-			await loadFilterOptions(year, true);
-			setPagination((prev) => ({ ...prev, page: 0 }));
-			if (year === filters.geschaeftsjahr && !filters.kategorie && pagination.page === 0) await loadGuvRechnungen();
-			if (year === filters.geschaeftsjahr) await loadInvoiceStats();
+			await refreshAfterSave(year, isNew);
 		} catch (error) {
 			console.error('Fehler beim Speichern:', error);
 			setErrors((prev) => ({
@@ -745,7 +791,7 @@ const AdminGuV = () => {
 		} finally {
 			setLoading((prev) => ({ ...prev, save: false }));
 		}
-	}, [categories, editingEntry?._id, formData, handleCloseDialog, filters.geschaeftsjahr, filters.kategorie, pagination.page, loadFilterOptions, loadGuvRechnungen, loadInvoiceStats]);
+	}, [categories, editingEntry?._id, formData, handleCloseDialog, refreshAfterSave]);
 
 	const handleDelete = useCallback(
 		async (id) => {
@@ -762,14 +808,14 @@ const AdminGuV = () => {
 				setLoading((prev) => ({ ...prev, delete: true }));
 				await api.delete(`/guv-rechnung/${id}`);
 				toast.success('Eintrag wurde gelöscht.');
-				await loadFilterOptions();
-				await loadInvoiceStats();
+				await loadFilterOptions(undefined, false, { silent: true });
+				await loadInvoiceStats({ silent: true });
 
 				const isLastItemOnPage = guvRechnungen.length === 1 && pagination.page > 0;
 				if (isLastItemOnPage) {
 					setPagination((prev) => ({ ...prev, page: prev.page - 1 }));
 				} else {
-					await loadGuvRechnungen();
+					await loadGuvRechnungen({ silent: true });
 				}
 			} catch (error) {
 				console.error('Fehler beim Löschen:', error);
@@ -784,8 +830,8 @@ const AdminGuV = () => {
 	const handleRegenerateSequence = useCallback(async () => {
 		const year = Number(filters.geschaeftsjahr);
 		const confirmText = Number.isFinite(year)
-			? `Laufende Nummern für ${year} neu berechnen?`
-			: 'Laufende Nummern neu berechnen?';
+			? `Belegnummern für ${year} prüfen und lückenlos neu vergeben?`
+			: 'Belegnummern prüfen und lückenlos neu vergeben?';
 
 		if (!window.confirm(confirmText)) {
 			return;
@@ -799,15 +845,15 @@ const AdminGuV = () => {
 
 			const updated = response?.data?.data?.totalUpdated;
 			const successMessage = Number.isFinite(updated)
-				? `Laufende Nummern neu berechnet (${updated} Einträge).`
-				: response?.data?.message || 'Laufende Nummern wurden neu berechnet.';
+				? (updated === 0 ? 'Die Belegnummern sind bereits lückenlos.' : `Belegnummern aktualisiert (${updated} Einträge geändert).`)
+				: response?.data?.message || 'Belegnummern wurden neu vergeben.';
 
 			toast.success(successMessage);
-			await loadGuvRechnungen();
-			await loadInvoiceStats();
+			await loadGuvRechnungen({ silent: true });
+			await loadInvoiceStats({ silent: true });
 		} catch (error) {
-			console.error('Fehler bei der Neuberechnung der laufenden Nummern:', error);
-			toast.error(error?.response?.data?.message || 'Neuberechnung der laufenden Nummern fehlgeschlagen.');
+			console.error('Fehler bei der Neuvergabe der Belegnummern:', error);
+			toast.error(error?.response?.data?.message || 'Neuvergabe der Belegnummern fehlgeschlagen.');
 		} finally {
 			setLoading((prev) => ({ ...prev, sequence: false }));
 		}
@@ -857,6 +903,26 @@ const AdminGuV = () => {
 			setReportLoading(false);
 		}
 	}, [filters.geschaeftsjahr]);
+
+	const handleOpenReportEntry = useCallback(async (warning) => {
+		if (!warning?.recordId || warning.recordType !== 'entry') return;
+		setReportError('');
+		setReportEntryLoading(warning.recordId);
+		try {
+			const response = await api.get(`/guv-rechnung/${warning.recordId}`);
+			const entry = response.data?.data;
+			if (!response.data?.success || !entry) throw new Error('EÜR-Eintrag konnte nicht geladen werden.');
+			setReportOpen(false);
+			if (entry.fahrt) handleOpenFahrt(entry);
+			else if (entry.strom) handleOpenStrom(entry);
+			else handleOpenDialog(entry);
+		} catch (error) {
+			console.error('EÜR-Eintrag konnte nicht aus dem Jahresbericht geöffnet werden:', error);
+			setReportError(error?.response?.data?.message || error.message || 'EÜR-Eintrag konnte nicht geladen werden.');
+		} finally {
+			setReportEntryLoading('');
+		}
+	}, [handleOpenDialog, handleOpenFahrt, handleOpenStrom]);
 
 	const handleDownloadReport = useCallback(async (format) => {
 		if (!report) return;
@@ -967,6 +1033,7 @@ const AdminGuV = () => {
 							color="primary"
 							startIcon={<SearchIcon />}
 							onClick={() => fileInputRef.current?.click()}
+							disabled={yearClosed}
 							sx={{ minHeight: 52, fontWeight: 700 }}
 						>
 							SCAN
@@ -979,18 +1046,19 @@ const AdminGuV = () => {
 							variant="outlined"
 							startIcon={<AddIcon />}
 							onClick={() => handleOpenDialog()}
+							disabled={yearClosed}
 							sx={{ minHeight: 52 }}
 						>
 							Neu
 						</Button>
 					</Grid>
 					<Grid item xs={6} sm={3} lg={2}>
-						<Button fullWidth size="medium" variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenFahrt()} sx={{ minHeight: 52 }}>
+						<Button fullWidth size="medium" variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenFahrt()} disabled={yearClosed} sx={{ minHeight: 52 }}>
 							Fahrtkosten
 						</Button>
 					</Grid>
 					<Grid item xs={6} sm={3} lg={2}>
-						<Button fullWidth size="medium" variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenStrom()} sx={{ minHeight: 52 }}>
+						<Button fullWidth size="medium" variant="outlined" startIcon={<AddIcon />} onClick={() => handleOpenStrom()} disabled={yearClosed} sx={{ minHeight: 52 }}>
 							Stromkosten
 						</Button>
 					</Grid>
@@ -1023,10 +1091,10 @@ const AdminGuV = () => {
 							color="secondary"
 							startIcon={<RefreshIcon />}
 							onClick={handleRegenerateSequence}
-							disabled={loading.sequence || !filters.geschaeftsjahr}
+							disabled={loading.sequence || !filters.geschaeftsjahr || yearClosed}
 							sx={{ minHeight: 52 }}
 						>
-							{loading.sequence ? 'Berechne...' : 'Lfd. Nr. neu berechnen'}
+							{loading.sequence ? 'Prüfe...' : 'Belegnummern prüfen'}
 						</Button>
 					</Grid>
 					<Grid item xs={12} sm={6} md={3} lg={2}>
@@ -1070,7 +1138,30 @@ const AdminGuV = () => {
 								))}
 						</TextField>
 					</Grid>
+					<Grid item xs={12} sm={12} md={6} lg={5}>
+						<FormControlLabel
+							sx={{ m: 0, minHeight: 40 }}
+							control={(
+								<Switch
+									color="warning"
+									checked={yearClosed}
+									disabled={!filters.geschaeftsjahr || filtersLoading || yearSaving || yearStatus.year !== filters.geschaeftsjahr}
+									onChange={(event) => setYearConfirmTarget(event.target.checked)}
+									inputProps={{ 'aria-label': 'Geschäftsjahr abschließen' }}
+								/>
+							)}
+							label={yearClosed ? `Geschäftsjahr ${filters.geschaeftsjahr} ist abgeschlossen` : 'Geschäftsjahr abschließen'}
+						/>
+					</Grid>
 				</Grid>
+
+				{yearClosed && (
+					<Alert severity="warning">
+						Das Geschäftsjahr {filters.geschaeftsjahr} ist abgeschlossen{yearStatus.closedAt ? ` (seit ${formatDate(yearStatus.closedAt)})` : ''}.
+						Einträge und Rechnungen dieses Jahres sowie die Belegnummern können nicht mehr geändert werden.
+						Zum Bearbeiten den Schalter „Geschäftsjahr abschließen“ wieder ausschalten.
+					</Alert>
+				)}
 
 				<input
 					ref={fileInputRef}
@@ -1181,7 +1272,7 @@ const AdminGuV = () => {
 										Ref.
 									</TableCell>
 									<TableCell sx={{ minWidth: 140, display: { xs: 'none', sm: 'table-cell' } }}>
-										Lfd. Nr.
+										Belegnr.
 									</TableCell>
 									<TableCell
 										align="right"
@@ -1297,18 +1388,20 @@ const AdminGuV = () => {
 																</IconButton>
 															</span>
 														</Tooltip>
-														<Tooltip title="Bearbeiten">
-															<IconButton size="small" onClick={() => entry.fahrt ? handleOpenFahrt(entry) : entry.strom ? handleOpenStrom(entry) : handleOpenDialog(entry)} sx={{ p: { xs: 0.35, sm: 0.5 } }}>
-																<EditIcon fontSize="small" />
-															</IconButton>
+														<Tooltip title={yearClosed ? 'Bearbeiten (Geschäftsjahr abgeschlossen)' : 'Bearbeiten'}>
+															<span>
+																<IconButton size="small" disabled={yearClosed} onClick={() => entry.fahrt ? handleOpenFahrt(entry) : entry.strom ? handleOpenStrom(entry) : handleOpenDialog(entry)} sx={{ p: { xs: 0.35, sm: 0.5 } }}>
+																	<EditIcon fontSize="small" />
+																</IconButton>
+															</span>
 														</Tooltip>
-														<Tooltip title="Löschen">
+														<Tooltip title={yearClosed ? 'Geschäftsjahr abgeschlossen' : 'Löschen'}>
 															<span>
 																<IconButton
 																	size="small"
 																	color="error"
 																	onClick={() => handleDelete(entry._id)}
-																	disabled={loading.delete}
+																	disabled={loading.delete || yearClosed}
 																	sx={{ p: { xs: 0.35, sm: 0.5 } }}
 																>
 																	<DeleteIcon fontSize="small" />
@@ -1436,7 +1529,42 @@ const AdminGuV = () => {
 								{report.warnings.length > 0 ? (
 									<Alert severity="warning">
 										<Typography fontWeight={700}>Prüfpunkte ({report.warnings.length})</Typography>
-										{report.warnings.map((warning, index) => <Typography key={index} variant="body2">{warning}</Typography>)}
+										<Stack spacing={1} mt={1}>
+											{report.warnings.map((warning, index) => {
+												const warningData = warning && typeof warning === 'object' ? warning : {};
+												const message = typeof warning === 'string' ? warning : warningData.message || 'Bitte diesen Eintrag prüfen.';
+												const record = [...(report.expenses || []), ...(report.income || [])]
+													.find((row) => row.id === warningData.recordId);
+												const canOpenEntry = warningData.recordType === 'entry' && warningData.recordId;
+												return (
+													<Box key={warningData.recordId || message || index}>
+														<Typography fontWeight={600}>
+															{record
+																? `${record.source}${record.category ? ` · ${record.category}` : ''}: ${record.description || record.reference || 'Eintrag'}`
+																: message}
+														</Typography>
+														{record && (
+															<Typography variant="caption" display="block">
+																{[record.date && formatDate(record.date), record.belegnummer && `Belegnummer ${record.belegnummer}`, record.reference && `Referenz ${record.reference}`, record.amount != null && formatCurrency(record.amount)]
+																	.filter(Boolean).join(' · ')}
+															</Typography>
+														)}
+														<Typography variant="body2">
+															{warningData.reason || (record ? record.status : message)}
+														</Typography>
+														{canOpenEntry && (
+															<Button
+																size="small"
+																onClick={() => handleOpenReportEntry(warningData)}
+																disabled={reportEntryLoading === warningData.recordId}
+															>
+																{reportEntryLoading === warningData.recordId ? 'Eintrag wird geladen …' : yearClosed ? 'Beleg ansehen (Jahr abgeschlossen)' : 'Beleg ansehen und bearbeiten'}
+															</Button>
+														)}
+													</Box>
+												);
+											})}
+										</Stack>
 									</Alert>
 								) : <Alert severity="success">Keine automatischen Prüfpunkte. Eine steuerliche Prüfung bleibt erforderlich.</Alert>}
 							</>
@@ -1501,7 +1629,7 @@ const AdminGuV = () => {
 				</DialogContent>
 				<DialogActions>
 					<Button onClick={() => setStromOpen(false)} disabled={loading.save}>Abbrechen</Button>
-					<Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveStrom} disabled={loading.save}>{loading.save ? 'Speichern...' : 'Speichern'}</Button>
+					<Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveStrom} disabled={loading.save || yearClosed}>{loading.save ? 'Speichern...' : 'Speichern'}</Button>
 				</DialogActions>
 			</Dialog>
 
@@ -1528,7 +1656,7 @@ const AdminGuV = () => {
 				</DialogContent>
 				<DialogActions>
 					<Button onClick={() => setFahrtOpen(false)} disabled={loading.save}>Abbrechen</Button>
-					<Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveFahrt} disabled={loading.save}>{loading.save ? 'Speichern...' : 'Speichern'}</Button>
+					<Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveFahrt} disabled={loading.save || yearClosed}>{loading.save ? 'Speichern...' : 'Speichern'}</Button>
 				</DialogActions>
 			</Dialog>
 
@@ -1639,9 +1767,10 @@ const AdminGuV = () => {
 							<Grid item xs={12} md={3}>
 								<TextField
 									fullWidth
-									label="Steuerlaufnummer"
-									value={formData.steuerlaufnummer}
-									onChange={(event) => handleFormChange('steuerlaufnummer', event.target.value)}
+									label="Belegnummer (automatisch)"
+									value={formData.steuerlaufnummer || (editingEntry ? '' : 'wird beim Speichern vergeben')}
+									InputProps={{ readOnly: true }}
+									helperText="Fortlaufend nach Zahlungsdatum; wird bei Nachträgen automatisch angepasst."
 								/>
 							</Grid>
 							<Grid item xs={12}>
@@ -1803,10 +1932,29 @@ const AdminGuV = () => {
 					<Button
 						variant="contained"
 						startIcon={<SaveIcon />}
-						disabled={loading.save}
+						disabled={loading.save || yearClosed}
 						onClick={handleSaveDialog}
 					>
 						{loading.save ? 'Speichern...' : 'Speichern'}
+					</Button>
+				</DialogActions>
+			</Dialog>
+
+			<Dialog open={yearConfirmTarget !== null} onClose={() => !yearSaving && setYearConfirmTarget(null)} maxWidth="sm" fullWidth>
+				<DialogTitle>
+					{yearConfirmTarget ? `Geschäftsjahr ${filters.geschaeftsjahr} abschließen?` : `Geschäftsjahr ${filters.geschaeftsjahr} wieder öffnen?`}
+				</DialogTitle>
+				<DialogContent dividers>
+					<Typography>
+						{yearConfirmTarget
+							? 'Die Belegnummern werden vor dem Abschluss lückenlos festgeschrieben. Danach können EÜR-Einträge und bezahlte Rechnungen dieses Jahres nicht mehr erfasst, geändert oder gelöscht werden.'
+							: 'Das Geschäftsjahr wird wieder zur Bearbeitung freigegeben. Änderungen können die Belegnummern und Auswertungen verändern. Ein bereits erstellter Abschluss ist dann gegebenenfalls neu zu prüfen.'}
+					</Typography>
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => setYearConfirmTarget(null)} disabled={yearSaving}>Abbrechen</Button>
+					<Button variant="contained" color={yearConfirmTarget ? 'warning' : 'primary'} onClick={handleConfirmYearStatus} disabled={yearSaving}>
+						{yearSaving ? 'Speichern...' : yearConfirmTarget ? 'Ja, Jahr abschließen' : 'Ja, Jahr wieder öffnen'}
 					</Button>
 				</DialogActions>
 			</Dialog>

@@ -4,6 +4,8 @@ const Tesseract = require('tesseract.js');
 const pdfParse = require('pdf-parse');
 const puppeteer = require('puppeteer');
 const { categoryFilter } = require('../services/eurFilters');
+const years = require('../services/geschaeftsjahr');
+const numbering = require('../services/belegnummern');
 
 function isGuVDebugEnabled(req) {
   if (process.env.GUV_DEBUG === '1') return true;
@@ -2887,6 +2889,9 @@ exports.getAllGuVRechnungen = async (req, res) => {
       Object.assign(filter, category);
     }
 
+    // Selbstheilung: gespeicherte Belegnummern vor dem Laden mit der aktuellen Reihenfolge abgleichen.
+    if (geschaeftsjahr) await numbering.renumberYearsSafely([parseInt(geschaeftsjahr, 10)]);
+
     // Abfrage mit Pagination
     const total = await GuVRechnung.countDocuments(filter);
     const guvRechnungen = await GuVRechnung
@@ -3002,6 +3007,8 @@ exports.createGuVRechnung = async (req, res) => {
       positionenPreview: Array.isArray(positionen) ? positionen.slice(0, 3) : []
     });
 
+    await years.assertYearsOpen([years.yearOf(datum)]);
+
     const newGuVRechnung = new GuVRechnung({
       datum,
       typ,
@@ -3031,6 +3038,7 @@ exports.createGuVRechnung = async (req, res) => {
     });
 
     await newGuVRechnung.save();
+    await numbering.renumberYearsSafely([years.yearOf(newGuVRechnung.datum)]);
 
     // Mit populierten Feldern zurückgeben
     const savedRechnung = await GuVRechnung
@@ -3044,6 +3052,7 @@ exports.createGuVRechnung = async (req, res) => {
       data: savedRechnung
     });
   } catch (error) {
+    if (years.respondIfYearClosed(res, error)) return;
     console.error('Error creating GuV-Rechnung:', error);
     res.status(500).json({
       success: false,
@@ -3060,8 +3069,10 @@ exports.updateGuVRechnung = async (req, res) => {
     const { id } = req.params;
     const updates = { ...req.body };
 
-    const existing = await GuVRechnung.findById(id).select('betrag steuerAbzug fahrt strom').lean();
+    const existing = await GuVRechnung.findById(id).select('datum betrag steuerAbzug fahrt strom').lean();
     if (!existing) return res.status(404).json({ success: false, message: 'GuV-Rechnung nicht gefunden' });
+    const affectedYears = [years.yearOf(existing.datum), years.yearOf(updates.datum)];
+    await years.assertYearsOpen(affectedYears);
     if (existing.fahrt || Object.prototype.hasOwnProperty.call(updates, 'fahrt')) {
       return res.status(400).json({ success: false, message: 'Fahrtkosten müssen über das Fahrtkostenformular bearbeitet werden.' });
     }
@@ -3073,6 +3084,8 @@ exports.updateGuVRechnung = async (req, res) => {
     delete updates.erstelltVon;
     delete updates.createdAt;
     delete updates._id;
+    // Belegnummern werden ausschließlich automatisch vergeben.
+    ['steuerlaufnummer', 'steuerlaufnummerWert', 'steuerlaufnummerTyp', 'steuerlaufnummerJahr'].forEach((key) => delete updates[key]);
 
     // Typ validieren wenn aktualisiert
     if (updates.typ) {
@@ -3136,12 +3149,17 @@ exports.updateGuVRechnung = async (req, res) => {
       });
     }
 
+    await numbering.renumberYearsSafely(affectedYears);
+    const renumbered = await GuVRechnung.findById(id).select('steuerlaufnummer steuerlaufnummerWert steuerlaufnummerTyp steuerlaufnummerJahr').lean();
+    if (renumbered) Object.assign(updatedRechnung, renumbered);
+
     res.status(200).json({
       success: true,
       message: 'GuV-Rechnung erfolgreich aktualisiert',
       data: updatedRechnung
     });
   } catch (error) {
+    if (years.respondIfYearClosed(res, error)) return;
     console.error('Error updating GuV-Rechnung:', error);
     res.status(500).json({
       success: false,
@@ -3156,6 +3174,16 @@ exports.deleteGuVRechnung = async (req, res) => {
   try {
     const { id } = req.params;
 
+    const existing = await GuVRechnung.findById(id).select('datum').lean();
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'GuV-Rechnung nicht gefunden'
+      });
+    }
+    const affectedYear = years.yearOf(existing.datum);
+    await years.assertYearsOpen([affectedYear]);
+
     const deletedRechnung = await GuVRechnung.findByIdAndDelete(id);
 
     if (!deletedRechnung) {
@@ -3165,12 +3193,15 @@ exports.deleteGuVRechnung = async (req, res) => {
       });
     }
 
+    await numbering.renumberYearsSafely([affectedYear]);
+
     res.status(200).json({
       success: true,
       message: 'GuV-Rechnung erfolgreich gelöscht',
       data: deletedRechnung
     });
   } catch (error) {
+    if (years.respondIfYearClosed(res, error)) return;
     console.error('Error deleting GuV-Rechnung:', error);
     res.status(500).json({
       success: false,
@@ -3186,69 +3217,21 @@ exports.generateSteuerlaufnummern = async (req, res) => {
     const requestedYear = parseInt(req.body?.geschaeftsjahr || req.query?.geschaeftsjahr, 10);
     const geschaeftsjahr = Number.isFinite(requestedYear) ? requestedYear : new Date().getFullYear();
 
-    const startOfYear = new Date(geschaeftsjahr, 0, 1);
-    const endOfYear = new Date(geschaeftsjahr + 1, 0, 1);
-
-    const docs = await GuVRechnung.find({
-      datum: { $gte: startOfYear, $lt: endOfYear }
-    })
-      .sort({ datum: 1, createdAt: 1, _id: 1 })
-      .select('_id typ datum')
-      .lean();
-
-    if (!docs.length) {
-      return res.status(200).json({
-        success: true,
-        message: `Keine GuV-Einträge für ${geschaeftsjahr} gefunden`,
-        data: {
-          geschaeftsjahr,
-          totalUpdated: 0,
-          einnahmen: 0,
-          ausgaben: 0
-        }
-      });
-    }
-
-    let einnahmenCounter = 0;
-    let ausgabenCounter = 0;
-    const bulkOps = [];
-
-    for (const doc of docs) {
-      const isEinnahme = doc.typ === 'einnahme';
-      const seqType = isEinnahme ? 'E' : 'A';
-      const seqNumber = isEinnahme ? ++einnahmenCounter : ++ausgabenCounter;
-      const seqLabel = `${seqType}-${String(seqNumber).padStart(4, '0')}`;
-
-      bulkOps.push({
-        updateOne: {
-          filter: { _id: doc._id },
-          update: {
-            $set: {
-              steuerlaufnummer: seqLabel,
-              steuerlaufnummerWert: seqNumber,
-              steuerlaufnummerTyp: seqType,
-              steuerlaufnummerJahr: geschaeftsjahr
-            }
-          }
-        }
-      });
-    }
-
-    if (bulkOps.length > 0) {
-      await GuVRechnung.bulkWrite(bulkOps, { ordered: true });
-    }
+    await years.assertYearsOpen([geschaeftsjahr]);
+    const result = await numbering.renumberYear(geschaeftsjahr);
 
     res.status(200).json({
       success: true,
-      message: `Fortlaufende Nummern für ${geschaeftsjahr} erfolgreich neu generiert`,
+      message: `Belegnummern für ${geschaeftsjahr} erfolgreich geprüft und neu vergeben`,
       data: {
         geschaeftsjahr,
-        totalUpdated: bulkOps.length,
-        einnahmen: einnahmenCounter,
-        ausgaben: ausgabenCounter
+        totalUpdated: result.updated,
+        einnahmen: result.einnahmen || 0,
+        ausgaben: result.ausgaben || 0
       }
     });
   } catch (error) {
+    if (years.respondIfYearClosed(res, error)) return;
     console.error('Fehler beim Generieren der Steuerlaufnummern:', error);
     res.status(500).json({
       success: false,

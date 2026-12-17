@@ -66,7 +66,7 @@ const AdminWarenberechnung = () => {
   const [pendingRoundedPrice, setPendingRoundedPrice] = useState(null);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
-  const [exportCategories, setExportCategories] = useState(['seife', 'werkstuck', 'schmuck', 'serviceleistungen']);
+  const [exportCategories, setExportCategories] = useState(['seife', 'werkstuck', 'schmuck', 'druck3d', 'serviceleistungen']);
   const [exportLayout, setExportLayout] = useState('a5');
   const [exportType, setExportType] = useState('both');
   const [productSearch, setProductSearch] = useState('');
@@ -279,7 +279,8 @@ const AdminWarenberechnung = () => {
       console.log('Portfolio-Produkte geladen:', response.data);
       
       // API gibt { success: true, count: X, data: [...] } zurück
-      const products = response.data.data || response.data;
+      // 3D-Druck-Produkte haben nur einen festen Verkaufspreis und keine Warenberechnung
+      const products = (response.data.data || response.data).filter((product) => product.kategorie !== 'druck3d');
       setPortfolioProducts(products);
       
       if (products.length > 0) {
@@ -755,6 +756,15 @@ const AdminWarenberechnung = () => {
               />
             )}
             label="Schmuck"
+          />
+          <FormControlLabel
+            control={(
+              <Checkbox
+                checked={exportCategories.includes('druck3d')}
+                onChange={() => handleExportCategoryToggle('druck3d')}
+              />
+            )}
+            label="3D-Druck"
           />
           <FormControlLabel
             control={(

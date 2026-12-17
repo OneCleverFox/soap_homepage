@@ -54,6 +54,23 @@ import portfolioAdminService from '../services/portfolioAdminService';
 import { getImageUrl, getPlaceholderImage } from '../utils/imageUtils';
 import { invalidateProductsCache } from '../utils/cacheUtils';
 
+// Öffentlicher Feed-Link: in Produktion die Backend-URL aus REACT_APP_API_URL, lokal relativ zur aktuellen Seite.
+export const metaFeedUrl = (apiBase = process.env.REACT_APP_API_URL || '/api', origin = window.location.origin) => {
+  const base = /^https?:\/\//.test(apiBase) ? apiBase : `${origin}${apiBase.startsWith('/') ? '' : '/'}${apiBase}`;
+  return `${base.replace(/\/+$/, '')}/feeds/meta-katalog.csv`;
+};
+import {
+  DRUCK3D,
+  DRUCK_MATERIALS,
+  DRUCK_MATERIAL_PROFILES,
+  emptyDruckDetails,
+  druckDetailsToForm,
+  druckDetailsSummary,
+  druckGpsrDefaults,
+  applyDruckMaterial,
+  applyNichtFuerKinder
+} from '../utils/productCategories';
+
 // Portfolio Admin Component
 const AdminPortfolio = () => {
   const theme = useTheme();
@@ -98,6 +115,19 @@ const AdminPortfolio = () => {
   const [selectedGiessformIds, setSelectedGiessformIds] = useState([]);
   const [loadingGiessformen, setLoadingGiessformen] = useState(false);
 
+  // Dialog mit dem Produkt-Feed-Link für den Meta Commerce Manager (WhatsApp Business)
+  const [feedDialogOpen, setFeedDialogOpen] = useState(false);
+  const [feedCopied, setFeedCopied] = useState(false);
+  const feedUrl = metaFeedUrl();
+  const copyFeedUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(feedUrl);
+      setFeedCopied(true);
+    } catch (err) {
+      console.error('Feed-Link konnte nicht kopiert werden:', err);
+    }
+  };
+
   const REQUIRED_DOCUMENTS = {
     seife: [
       { key: 'gpsr_konformitaetsblatt', label: 'GPSR – Produktsicherheits- & Konformitaetsblatt', required: true },
@@ -119,6 +149,12 @@ const AdminPortfolio = () => {
       { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true },
       { key: 'webshop_compliance_schmuck', label: 'Webshop-Compliance-Checkliste (Schmuck)', required: false }
     ],
+    druck3d: [
+      { key: 'gpsr_konformitaetsblatt', label: 'GPSR – Produktsicherheits- & Konformitaetsblatt', required: true },
+      { key: 'gpsr_risikoanalyse_art9', label: 'GPSR – Interne Risikoanalyse (Art. 9)', required: true },
+      { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
+      { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
+    ],
     kosmetik: [
       { key: 'pif_kosmetik', label: 'PIF – Nachweis der Produktinformationen (Kosmetik)', required: true },
       { key: 'cpsr_kosmetik', label: 'CPSR – Kosmetik-Sicherheitsbericht', required: true },
@@ -138,7 +174,8 @@ const AdminPortfolio = () => {
     { id: 'alle', label: 'Alle Produkte', icon: Category },
     { id: 'seife', label: 'Seifen', icon: LocalShipping },
     { id: 'werkstuck', label: 'Werkstücke', icon: ShoppingCart },
-    { id: 'schmuck', label: 'Schmuck', icon: Category }
+    { id: 'schmuck', label: 'Schmuck', icon: Category },
+    { id: DRUCK3D, label: '3D-Druck', icon: Category }
   ];
 
   // Initialwerte für Formular
@@ -185,6 +222,7 @@ const AdminPortfolio = () => {
       nickelhaltig: false,
       steinbesatz: ''
     },
+    druckDetails: emptyDruckDetails(),
     gpsr: {
       verwendungszweck: '',
       warnhinweise: '',
@@ -334,6 +372,15 @@ const AdminPortfolio = () => {
   const handleInputChange = async (e) => {
     const { name, value, type, checked } = e.target;
 
+    // 3D-Druck: Materialwahl und Kinder-Option belegen Beschreibung, Temperatur und Hinweise vor
+    if (name === 'druckDetails.material') {
+      setFormData(prev => applyDruckMaterial(prev, value));
+      return;
+    }
+    if (name === 'druckDetails.nichtFuerKinder') {
+      setFormData(prev => applyNichtFuerKinder(prev, type === 'checkbox' ? checked : value === true));
+      return;
+    }
     // Spezielle Behandlung für Zahlenfelder um NaN zu vermeiden
     let processedValue = type === 'checkbox' ? checked : value;
     if (name === 'reihenfolge' && value !== '') {
@@ -428,7 +475,7 @@ const AdminPortfolio = () => {
           kategorie: processedValue,
           gpsr: {
             ...prev.gpsr,
-            ...(defaults || {}),
+            ...(processedValue === DRUCK3D ? druckGpsrDefaults(prev.gpsr, prev.druckDetails) : (defaults || {})),
           },
         }));
         return;
@@ -517,12 +564,14 @@ const AdminPortfolio = () => {
 
   const handleNew = () => {
     setEditingItem(null);
+    setError(null);
     setFormData(initialFormData);
     setOpen(true);
   };
 
   const handleEdit = (item) => {
     setEditingItem(item);
+    setError(null);
     
     // Extrahiere IDs korrekt - Backend kann ObjectId-Objekte oder Strings zurückgeben
     const extractId = (field) => {
@@ -589,6 +638,7 @@ const AdminPortfolio = () => {
         nickelhaltig: item.schmuckDetails?.nickelhaltig || false,
         steinbesatz: item.schmuckDetails?.steinbesatz || ''
       },
+      druckDetails: druckDetailsToForm(item.druckDetails),
       gpsr: {
         verwendungszweck: item.gpsr?.verwendungszweck || '',
         warnhinweise: item.gpsr?.warnhinweise || '',
@@ -614,6 +664,11 @@ const AdminPortfolio = () => {
         submitData.rohseifenKonfiguration.verwendeZweiRohseifen = true;
       }
       
+      if (formData.kategorie === DRUCK3D && !(Number(String(submitData.preis).replace(',', '.')) > 0)) {
+        setError('Bitte für das 3D-Druck-Produkt einen Verkaufspreis größer 0 angeben.');
+        return;
+      }
+
       // Verhindere leere Strings für numerische Werte
       if (!submitData.preis || submitData.preis === '' || submitData.preis === 'NaN') {
         delete submitData.preis; // Behalte alten Wert im Backend
@@ -633,8 +688,8 @@ const AdminPortfolio = () => {
         endsAt: !!submitData.sale?.isOnSale && submitData.sale?.endsAt ? submitData.sale.endsAt : null
       };
       
-      if (formData.kategorie === 'werkstuck' || formData.kategorie === 'schmuck') {
-        // Für Werkstücke und Schmuck: Setze Seifenfelder auf leere Strings
+      if (['werkstuck', 'schmuck', DRUCK3D].includes(formData.kategorie)) {
+        // Für Werkstücke, Schmuck und 3D-Druck: Setze Seifenfelder auf leere Strings
         submitData.seife = '';
         submitData.aroma = '';
         submitData.seifenform = '';
@@ -1069,6 +1124,15 @@ const AdminPortfolio = () => {
                 Gießformen PDF
               </Button>
               <Button
+                variant="outlined"
+                startIcon={<FileDownloadIcon />}
+                size={isMobile ? 'small' : 'medium'}
+                fullWidth={isMobile}
+                onClick={() => setFeedDialogOpen(true)}
+              >
+                WhatsApp-/Meta-Katalog
+              </Button>
+              <Button
                 variant="contained"
                 startIcon={isMobile ? null : <AddIcon />}
                 onClick={handleNew}
@@ -1157,7 +1221,7 @@ const AdminPortfolio = () => {
                     {/* Category Badge */}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
                       <Chip 
-                        label={item.kategorie || 'Unbekannt'} 
+                        label={item.kategorie === DRUCK3D ? '3D-Druck' : (item.kategorie || 'Unbekannt')} 
                         size="small"
                         color={item.kategorie === 'seife' ? 'primary' : 'secondary'}
                       />
@@ -1212,6 +1276,14 @@ const AdminPortfolio = () => {
                           {item.gramm}g<br/>
                           {item.abmessungen && (
                             <>Abmessungen: {item.abmessungen.laenge}x{item.abmessungen.breite}x{item.abmessungen.hoehe}cm</>
+                          )}
+                        </>
+                      )}
+                      {item.kategorie === DRUCK3D && (
+                        <>
+                          {[druckDetailsSummary(item.druckDetails), item.gramm ? `${item.gramm}g` : ''].filter(Boolean).join(' • ')}
+                          {item.abmessungen && (item.abmessungen.laenge > 0 || item.abmessungen.breite > 0 || item.abmessungen.hoehe > 0) && (
+                            <><br/>Abmessungen: {item.abmessungen.laenge}x{item.abmessungen.breite}x{item.abmessungen.hoehe}cm</>
                           )}
                         </>
                       )}
@@ -1374,6 +1446,11 @@ const AdminPortfolio = () => {
         </DialogTitle>
         <DialogContent sx={{ pt: 3 }}>
           <Grid container spacing={2}>
+            {error && (
+              <Grid item xs={12}>
+                <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>
+              </Grid>
+            )}
             {/* Kategorie Auswahl als erstes */}
             <Grid item xs={12}>
               <Typography variant="h6" sx={{ mb: 2, fontWeight: 'bold' }}>
@@ -1390,6 +1467,7 @@ const AdminPortfolio = () => {
                   <MenuItem value="seife">Seife</MenuItem>
                   <MenuItem value="werkstuck">Werkstück (Gips/Deko)</MenuItem>
                   <MenuItem value="schmuck">Schmuck</MenuItem>
+                  <MenuItem value={DRUCK3D}>3D-Druck</MenuItem>
                 </Select>
                 <FormHelperText>
                   Wählen Sie zuerst die Produktkategorie. Je nach Auswahl werden unterschiedliche Felder angezeigt.
@@ -1428,7 +1506,7 @@ const AdminPortfolio = () => {
                     onChange={handleInputChange}
                     required
                     inputProps={{ min: 1 }}
-                    helperText="Gewicht in Gramm"
+                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : 'Gewicht in Gramm'}
                   />
                 </Grid>
 
@@ -1450,7 +1528,9 @@ const AdminPortfolio = () => {
                     helperText={
                       formData.kategorie === 'werkstuck' 
                         ? "Wird automatisch in der Warenberechnung ermittelt"
-                        : "Verkaufspreis"
+                        : formData.kategorie === DRUCK3D
+                          ? "Fester Verkaufspreis – keine Preisberechnung nötig"
+                          : "Verkaufspreis"
                     }
                   />
                 </Grid>
@@ -1849,6 +1929,147 @@ const AdminPortfolio = () => {
               </>
             )}
 
+            {/* 3D-Druck-spezifische Felder */}
+            {formData.kategorie === DRUCK3D && (
+              <>
+                <Grid item xs={12}>
+                  <Typography variant="h6" sx={{ mt: 2, mb: 1, fontWeight: 'bold' }}>
+                    3D-Druck-Details
+                  </Typography>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <FormControl fullWidth>
+                    <InputLabel>Material</InputLabel>
+                    <Select
+                      name="druckDetails.material"
+                      value={formData.druckDetails?.material || ''}
+                      onChange={handleInputChange}
+                      label="Material"
+                    >
+                      <MenuItem value="">– Bitte wählen –</MenuItem>
+                      {DRUCK_MATERIALS.map((material) => (
+                        <MenuItem key={material} value={material}>{material}</MenuItem>
+                      ))}
+                      {formData.druckDetails?.material && !DRUCK_MATERIALS.includes(formData.druckDetails.material) && (
+                        <MenuItem value={formData.druckDetails.material}>{formData.druckDetails.material}</MenuItem>
+                      )}
+                    </Select>
+                    <FormHelperText>Füllt Temperatur, Beschreibung, Pflege- und Warnhinweise passend vor</FormHelperText>
+                  </FormControl>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Farbe"
+                    name="druckDetails.farbe"
+                    value={formData.druckDetails?.farbe || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 100 }}
+                    helperText="z. B. Schwarz, Silk Gold, mehrfarbig"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Schichthöhe (mm)"
+                    name="druckDetails.schichthoehe"
+                    type="number"
+                    value={formData.druckDetails?.schichthoehe || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ min: 0, step: 0.01 }}
+                    helperText="Optional, z. B. 0,2"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={8}>
+                  <TextField
+                    fullWidth
+                    label="Nachbearbeitung"
+                    name="druckDetails.nachbearbeitung"
+                    value={formData.druckDetails?.nachbearbeitung || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 200 }}
+                    helperText="z. B. Stützen entfernt, geschliffen, lackiert, unbehandelt"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Hitzebeständig bis (°C)"
+                    name="druckDetails.temperaturbestaendigkeit"
+                    type="number"
+                    value={formData.druckDetails?.temperaturbestaendigkeit || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ min: 0, step: 1 }}
+                    helperText={
+                      DRUCK_MATERIAL_PROFILES[formData.druckDetails?.material]?.temperatur
+                        ? `Richtwert ${formData.druckDetails.material}: ca. ${DRUCK_MATERIAL_PROFILES[formData.druckDetails.material].temperatur} °C – bei Bedarf nach Datenblatt anpassen`
+                        : 'Richtwert des Materials, bei Bedarf anpassen'
+                    }
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={formData.druckDetails?.nichtFuerKinder !== false}
+                        onChange={handleInputChange}
+                        name="druckDetails.nichtFuerKinder"
+                      />
+                    }
+                    label="Nicht für Kinder geeignet (setzt Zielgruppe und Warnhinweise: Kein Spielzeug, Kleinteile)"
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <Typography variant="subtitle1" sx={{ mt: 1, mb: 1 }}>
+                    Abmessungen
+                  </Typography>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Länge (cm)"
+                    name="abmessungen.laenge"
+                    type="number"
+                    value={formData.abmessungen?.laenge || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ min: 0, step: 0.1 }}
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Breite (cm)"
+                    name="abmessungen.breite"
+                    type="number"
+                    value={formData.abmessungen?.breite || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ min: 0, step: 0.1 }}
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Höhe (cm)"
+                    name="abmessungen.hoehe"
+                    type="number"
+                    value={formData.abmessungen?.hoehe || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ min: 0, step: 0.1 }}
+                  />
+                </Grid>
+              </>
+            )}
+
             {/* Gemeinsame Felder für alle Kategorien */}
             {formData.kategorie && (
               <>
@@ -2085,6 +2306,8 @@ const AdminPortfolio = () => {
                         ? 'z. B. Kosmetisches Reinigungsprodukt zur äußerlichen Anwendung auf der Haut'
                         : formData.kategorie === 'schmuck'
                         ? 'z. B. Modeschmuck für Erwachsene, dekoratives Tragen am Körper'
+                        : formData.kategorie === DRUCK3D
+                        ? 'z. B. Dekorations- bzw. Gebrauchsgegenstand aus dem 3D-Druck für Erwachsene'
                         : 'z. B. Dekorationsartikel für Erwachsene'
                     }
                   />
@@ -2134,6 +2357,8 @@ const AdminPortfolio = () => {
                     helperText={
                       formData.kategorie === 'schmuck'
                         ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht für Kinder unter 14 Jahren. Bei Hautreaktionen sofort ablegen.'
+                        : formData.kategorie === DRUCK3D
+                        ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht für Lebensmittelkontakt. Nicht hohen Temperaturen aussetzen.'
                         : 'z. B. Nur zur äußerlichen Anwendung. Bei Kontakt mit Augen sofort mit Wasser spülen. Außerhalb der Reichweite von Kindern aufbewahren.'
                     }
                   />
@@ -2203,7 +2428,33 @@ const AdminPortfolio = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Create New Aroma Dialog */}
+      {/* WhatsApp-/Meta-Katalog-Feed */}
+      <Dialog open={feedDialogOpen} onClose={() => { setFeedDialogOpen(false); setFeedCopied(false); }} maxWidth="sm" fullWidth>
+        <DialogTitle>Produkte in WhatsApp Business anzeigen</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Dieser Link liefert immer alle <strong>aktiven</strong> Shop-Produkte mit Preis, Hauptbild und Bestand.
+            Im Meta Commerce Manager einmalig als geplanten Datenfeed hinterlegen – danach übernimmt Meta neue,
+            geänderte, deaktivierte und gelöschte Produkte bei jedem Abruf automatisch.
+          </Typography>
+          <TextField fullWidth label="Feed-Link" value={feedUrl} InputProps={{ readOnly: true }} sx={{ mb: 2 }} />
+          <Typography variant="subtitle2">Einrichtung (einmalig)</Typography>
+          <Typography component="ol" variant="body2" sx={{ pl: 2, mt: 0.5 }}>
+            <li>Meta Commerce Manager öffnen und einen Katalog „E-Commerce“ anlegen.</li>
+            <li>Artikel hinzufügen → Datenfeed → Geplanter Feed → diesen Link eintragen, Häufigkeit „stündlich“ oder „täglich“.</li>
+            <li>Den Katalog im WhatsApp Business Manager bzw. in der WhatsApp-Business-App unter „Katalog“ mit deinem Konto verbinden.</li>
+          </Typography>
+          <Alert severity="info" sx={{ mt: 2 }}>
+            Produkte ohne Preis oder ohne Hauptbild werden nicht übertragen, weil Meta sie ablehnt.
+            Der Link funktioniert nur, wenn das Backend öffentlich erreichbar ist (Produktion, nicht localhost).
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          {feedCopied && <Typography variant="body2" color="success.main" sx={{ mr: 'auto', pl: 2 }}>Link kopiert</Typography>}
+          <Button onClick={() => window.open(feedUrl, '_blank')}>Feed ansehen</Button>
+          <Button variant="contained" onClick={copyFeedUrl}>Link kopieren</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog
         open={showCreateAroma}
         onClose={() => setShowCreateAroma(false)}

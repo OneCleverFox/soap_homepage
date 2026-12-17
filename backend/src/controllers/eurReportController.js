@@ -5,22 +5,33 @@ const Invoice = require('../models/Invoice');
 const categories = require('../services/eurCategories');
 const { buildEurReport } = require('../services/eurReport');
 const { buildFilterOptions } = require('../services/eurFilters');
+const { loadYearData, applyRenumbering, renumberYear } = require('../services/belegnummern');
+const { getYearStatus, setYearClosed } = require('../services/geschaeftsjahr');
 
-async function loadReport(req) {
-  const year = Number(req.query.year);
-  if (!/^\d{4}$/.test(String(req.query.year || '')) || year < 2000 || year > 2100) {
+function parseYear(value) {
+  const year = Number(value);
+  if (!/^\d{4}$/.test(String(value || '')) || year < 2000 || year > 2100) {
     const error = new Error('Bitte ein gültiges Geschäftsjahr zwischen 2000 und 2100 angeben.');
     error.status = 400;
     throw error;
   }
-  const start = new Date(Date.UTC(year, 0, 1));
-  const end = new Date(Date.UTC(year + 1, 0, 1));
-  const [entries, invoices] = await Promise.all([
-    GuVRechnung.find({ $or: [{ datum: { $gte: start, $lt: end } }, { geschaeftsjahr: year }, { datum: null, geschaeftsjahr: null }] })
-      .select('datum typ betrag beschreibung referenznummer steuerlaufnummer steuerKategorie steuerAbzug einnahmeZahlstatus einnahmeEigenstaendig invoiceId fahrt strom').lean(),
-    Invoice.find({}).select('invoiceNumber dates.invoiceDate status payment amounts.total customer.customerData.company customer.customerData.firstName customer.customerData.lastName source').lean()
-  ]);
-  return buildEurReport(year, entries, invoices);
+  return year;
+}
+
+async function loadReport(req) {
+  const year = parseYear(req.query.year);
+  const [{ entries, invoices }, status] = await Promise.all([loadYearData(year), getYearStatus(year)]);
+  const report = buildEurReport(year, entries, invoices);
+  // Selbstheilung: Jede Auswertung eines offenen Jahres gleicht die gespeicherten Belegnummern mit der Reihenfolge ab.
+  if (!status.closed) {
+    try {
+      await applyRenumbering(year, entries, report, { knownOpen: true });
+    } catch (error) {
+      console.error('Belegnummern konnten nicht abgeglichen werden:', error);
+    }
+  }
+  report.yearStatus = { closed: status.closed, closedAt: status.closedAt };
+  return report;
 }
 
 function failure(res, error) {
@@ -55,6 +66,35 @@ exports.preview = async (req, res) => {
   }
 };
 
+exports.yearStatus = async (req, res) => {
+  try {
+    res.json({ success: true, data: await getYearStatus(parseYear(req.query.year)) });
+  } catch (error) {
+    failure(res, error);
+  }
+};
+
+// Schließen und Wiedereröffnen erfordern eine ausdrückliche Bestätigung (`confirm: true`).
+exports.setYearStatus = async (req, res) => {
+  try {
+    const year = parseYear(req.body?.year);
+    if (typeof req.body?.closed !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Bitte angeben, ob das Geschäftsjahr geschlossen oder geöffnet werden soll.' });
+    }
+    if (req.body.confirm !== true) {
+      return res.status(400).json({ success: false, message: 'Die Änderung des Abschlussstatus muss bestätigt werden.' });
+    }
+    const current = await getYearStatus(year);
+    if (current.closed === req.body.closed) return res.json({ success: true, data: current });
+    // Vor dem Schließen die Belegnummern lückenlos festschreiben.
+    if (req.body.closed) await renumberYear(year);
+    const user = req.user?.email || req.user?.id || req.user?.userId || null;
+    res.json({ success: true, data: await setYearClosed(year, req.body.closed, user ? String(user) : null) });
+  } catch (error) {
+    failure(res, error);
+  }
+};
+
 exports.excel = async (req, res) => {
   try {
     const report = await loadReport(req);
@@ -77,7 +117,8 @@ exports.excel = async (req, res) => {
     const income = workbook.addWorksheet('Einnahmen');
     income.columns = [
       { header: 'Zahlungsdatum', key: 'date', width: 16 },
-      { header: 'Belegnummer', key: 'reference', width: 22 },
+      { header: 'Belegnummer', key: 'belegnummer', width: 14 },
+      { header: 'Rechnungs-/Referenznummer', key: 'reference', width: 26 },
       { header: 'Kunde / Beschreibung', key: 'description', width: 40 },
       { header: 'Quelle', key: 'source', width: 23 },
       { header: 'Betrag EUR', key: 'amount', width: 16 },
@@ -90,7 +131,8 @@ exports.excel = async (req, res) => {
     const expenses = workbook.addWorksheet('Ausgaben');
     expenses.columns = [
       { header: 'Zahlungsdatum', key: 'date', width: 16 },
-      { header: 'Belegnummer', key: 'reference', width: 22 },
+      { header: 'Belegnummer', key: 'belegnummer', width: 14 },
+      { header: 'Rechnungs-/Referenznummer', key: 'reference', width: 26 },
       { header: 'Beschreibung', key: 'description', width: 40 },
       { header: 'Kategorie', key: 'category', width: 36 },
       { header: 'Belegbetrag EUR', key: 'amount', width: 18 },
@@ -107,7 +149,7 @@ exports.excel = async (req, res) => {
     checks.addRow(['Die Daten sind eine Vorbereitung. Kategorien, Datumsangaben und steuerliche Abzüge prüfen.']);
     checks.addRow(['Bestehende Ausgaben ohne Kategorie wurden als Rohstoffe vorbelegt.']);
     checks.addRow(['Falls Abzüge mehrjährig sind, müssen die Jahresbeträge gesondert erfasst und geprüft werden.']);
-    report.warnings.forEach((warning) => checks.addRow([warning]));
+    report.warnings.forEach((warning) => checks.addRow([warning.message || warning]));
     [income, expenses].forEach((sheet) => {
       sheet.getRow(1).font = { bold: true };
       sheet.views = [{ state: 'frozen', ySplit: 1 }];
@@ -144,14 +186,14 @@ exports.pdf = async (req, res) => {
     report.categoryTotals.forEach((item) => doc.text(`${item.label}: ${money(item.amount)}${item.line ? ` (ELSTER 2026: Zeile ${item.line}, prüfen)` : ''}${item.pending ? ` – ${item.pending} offen` : ''}`));
     doc.moveDown().fontSize(12).text('Einnahmen – Einzelaufstellung');
     doc.fontSize(9);
-    report.income.forEach((row) => doc.text(`${row.date} | ${row.reference || row.id} | ${row.source} | ${row.description} | ${money(row.amount)} | ${row.status}`));
+    report.income.forEach((row) => doc.text(`${row.date} | ${row.belegnummer} | ${row.reference || '-'} | ${row.source} | ${row.description} | ${money(row.amount)} | ${row.status}`));
     doc.moveDown().fontSize(12).text('Ausgaben – Einzelaufstellung');
     doc.fontSize(9);
-    report.expenses.forEach((row) => doc.text(`${row.date} | ${row.reference || row.id} | ${row.description} | ${row.category} | Beleg ${money(row.amount)} | Abzug ${money(row.deductible)} | ${row.status}`));
+    report.expenses.forEach((row) => doc.text(`${row.date} | ${row.belegnummer} | ${row.reference || '-'} | ${row.description} | ${row.category} | Beleg ${money(row.amount)} | Abzug ${money(row.deductible)} | ${row.status}`));
     doc.moveDown().fontSize(12).text('Prüfpunkte');
     doc.fontSize(9);
     if (!report.warnings.length) doc.text('Keine automatischen Prüfpunkte. Steuerliche Prüfung weiterhin erforderlich.');
-    report.warnings.forEach((warning) => doc.text(`- ${warning}`));
+    report.warnings.forEach((warning) => doc.text(`- ${warning.message || warning}`));
     doc.end();
     const buffer = await completed;
     res.set('Content-Type', 'application/pdf');

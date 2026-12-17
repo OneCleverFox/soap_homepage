@@ -140,7 +140,7 @@ const AdminLager = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [saving, setSaving] = useState(false);
   const [showInactiveItems, setShowInactiveItems] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false }); // Toggle für jede Kategorie
+  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false }); // Toggle für jede Kategorie
   
   // Dialog States
   const [inventurDialog, setInventurDialog] = useState(false);
@@ -201,20 +201,12 @@ const AdminLager = () => {
     });
     
     // Kategorie-Filter für Fertigprodukte (Tab 0) anwenden
-    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke)) {
-      filteredData = filteredData.filter(item => {
-        if (categoryFilter.seifen && categoryFilter.werkstucke) {
-          // Beide Filter aktiv: zeige alle
-          return true;
-        } else if (categoryFilter.seifen) {
-          // Nur Seifen-Filter aktiv
-          return item.kategorie === 'seife';
-        } else if (categoryFilter.werkstucke) {
-          // Nur Werkstück-Filter aktiv
-          return item.kategorie === 'werkstuck';
-        }
-        return true;
-      });
+    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d)) {
+      filteredData = filteredData.filter(item => (
+        (categoryFilter.seifen && item.kategorie === 'seife') ||
+        (categoryFilter.werkstucke && item.kategorie === 'werkstuck') ||
+        (categoryFilter.druck3d && item.kategorie === 'druck3d')
+      ));
     }
     
     // Sortierung für Gießformen: nach Inventarnummer absteigend
@@ -507,7 +499,7 @@ const AdminLager = () => {
   // Reset kategorie filter wenn Tab gewechselt wird
   useEffect(() => {
     if (activeTab !== 0) {
-      setCategoryFilter({ seifen: false, werkstucke: false });
+      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false });
     }
   }, [activeTab]);
 
@@ -1672,15 +1664,18 @@ const AdminLager = () => {
         if (currentTab.key === 'fertigprodukte' && item.kategorie) {
           const kategorieLabels = {
             'seife': 'Seife',
-            'werkstuck': 'Werkstück'
+            'werkstuck': 'Werkstück',
+            'druck3d': '3D-Druck'
           };
           const kategorieColors = {
             'seife': 'primary',
-            'werkstuck': 'secondary'
+            'werkstuck': 'secondary',
+            'druck3d': 'info'
           };
           const kategorieIcons = {
             'seife': '🧼',
-            'werkstuck': '🎨'
+            'werkstuck': '🎨',
+            'druck3d': '🖨️'
           };
           return (
             <Chip 
@@ -2175,6 +2170,20 @@ const AdminLager = () => {
                     }}
                   >
                     🎨 Werkstücke
+                  </Button>
+                  <Button
+                    variant={categoryFilter.druck3d ? "contained" : "outlined"}
+                    color={categoryFilter.druck3d ? "secondary" : "primary"}
+                    size="small"
+                    onClick={() => setCategoryFilter(prev => ({ ...prev, druck3d: !prev.druck3d }))}
+                    sx={{ 
+                      fontSize: isMobile ? '0.75rem' : '0.875rem',
+                      px: isMobile ? 1 : 2,
+                      py: isMobile ? 0.5 : 1,
+                      minWidth: 'auto'
+                    }}
+                  >
+                    🖨️ 3D-Druck
                   </Button>
                 </>
               )}

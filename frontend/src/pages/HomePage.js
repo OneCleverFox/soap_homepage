@@ -36,7 +36,7 @@ const HomePage = () => {
     {
       icon: <span style={{ fontSize: isMobile ? 40 : 48, color: theme.palette.info.main }}>🎨</span>,
       title: 'Kreative Familienarbeit',
-      description: 'Von Seifen über Schmuck bis hin zu Gips-Kunstwerken - vielfältige Kreativität'
+      description: 'Von Seifen über Schmuck bis hin zu Gips-Kunstwerken und 3D-Drucken - vielfältige Kreativität'
     }
   ];
 
@@ -87,7 +87,7 @@ const HomePage = () => {
               mx: 'auto'
             }}
           >
-            Entdecken Sie unsere vielfältige Welt handgemachter Glücksmomente: Von natürlichen Seifen und individuellem Schmuck bis hin zu kreativen Gips-Kunstwerken und personalisierten Plotter-Designs. Jedes Stück wird mit Liebe und Leidenschaft in unserer kleinen Manufaktur gefertigt.
+            Entdecken Sie unsere vielfältige Welt handgemachter Glücksmomente: Von natürlichen Seifen und individuellem Schmuck bis hin zu kreativen Gips-Kunstwerken, 3D-Drucken und personalisierten Plotter-Designs. Jedes Stück wird mit Liebe und Leidenschaft in unserer kleinen Manufaktur gefertigt.
           </Typography>
           
           <Button

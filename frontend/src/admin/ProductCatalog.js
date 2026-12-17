@@ -19,12 +19,13 @@ import {
   ArchiveOutlined as InactiveIcon
 } from '@mui/icons-material';
 
-// Kategorien sortieren (Seife zuerst, dann Werkstück, dann Schmuck)
-const CATEGORY_ORDER = ['seife', 'werkstuck', 'schmuck'];
+// Kategorien sortieren (Seife zuerst, dann Werkstück, Schmuck und 3D-Druck)
+const CATEGORY_ORDER = ['seife', 'werkstuck', 'schmuck', 'druck3d'];
 const CATEGORY_LABELS = {
   seife: '🧼 Seife',
   werkstuck: '🎨 Werkstück',
   schmuck: '💍 Schmuck',
+  druck3d: '🖨️ 3D-Druck',
   inactive: '🗄️ Inaktive Produkte'
 };
 
@@ -40,6 +41,7 @@ const ProductCatalog = ({
     seife: true,
     werkstuck: true,
     schmuck: true,
+    druck3d: true,
     inactive: false
   });
 
@@ -48,7 +50,8 @@ const ProductCatalog = ({
     const groups = {
       seife: { active: [], inactive: [] },
       werkstuck: { active: [], inactive: [] },
-      schmuck: { active: [], inactive: [] }
+      schmuck: { active: [], inactive: [] },
+      druck3d: { active: [], inactive: [] }
     };
 
     products.forEach(product => {

@@ -74,6 +74,8 @@ function categoryLabel(category) {
       return 'Werkstueck';
     case 'schmuck':
       return 'Schmuck';
+    case 'druck3d':
+      return '3D-Druck';
     default:
       return 'Allgemein';
   }

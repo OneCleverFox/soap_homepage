@@ -40,6 +40,7 @@ import {
   FilterList as FilterIcon,
   Clear as ClearIcon,
   LocalOffer as SaleIcon,
+  Print as PrintIcon,
 } from "@mui/icons-material";
 import { portfolioAPI } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -50,6 +51,26 @@ import toast from "react-hot-toast";
 import LazyImage from "../components/LazyImage";
 import stockEventService from "../services/stockEventService";
 import { isCacheValid } from "../utils/cacheUtils";
+import { DRUCK3D, druckDetailsSummary } from "../utils/productCategories";
+
+// Überschrift, Untertitel sowie Bezeichnungen je Kategorie-Filter
+const KATEGORIE_TEXTE = {
+  seife: {
+    titel: "Kosmetikprodukte",
+    untertitel: "Premium Qualität aus natürlichen Zutaten",
+    plural: "Seifen",
+  },
+  werkstuck: {
+    titel: "Gips-Werkstücke",
+    untertitel: "Kunstvolle Gips-Abgüsse und Dekorationen",
+    plural: "Werkstücke",
+  },
+  [DRUCK3D]: {
+    titel: "3D-Druck",
+    untertitel: "Individuelle Objekte aus dem 3D-Drucker",
+    plural: "3D-Drucke",
+  },
+};
 
 const ProductsPage = React.memo(() => {
   const navigate = useNavigate();
@@ -81,6 +102,7 @@ const ProductsPage = React.memo(() => {
     seife: 0,
     werkstuck: 0,
     schmuck: 0,
+    [DRUCK3D]: 0,
     sale: 0,
   });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -117,6 +139,12 @@ const ProductsPage = React.memo(() => {
       label: "Schmuck",
       icon: FilterIcon,
       beschreibung: "Handgefertigter Modeschmuck",
+    },
+    {
+      key: DRUCK3D,
+      label: "3D-Druck",
+      icon: PrintIcon,
+      beschreibung: "Individuelle Objekte aus dem 3D-Drucker",
     },
     {
       key: "sale",
@@ -353,6 +381,8 @@ const ProductsPage = React.memo(() => {
             werkstuck: productsData.filter((p) => p.kategorie === "werkstuck")
               .length,
             schmuck: productsData.filter((p) => p.kategorie === "schmuck")
+              .length,
+            [DRUCK3D]: productsData.filter((p) => p.kategorie === DRUCK3D)
               .length,
             sale: productsData.filter(
               (p) => Boolean(p?.sale?.isOnSale) && Number(p?.sale?.discountPercent || 0) > 0,
@@ -939,30 +969,21 @@ const ProductsPage = React.memo(() => {
               textFillColor: "transparent",
             }}
           >
-            {selectedKategorie === "seife"
-              ? "Kosmetikprodukte"
-              : selectedKategorie === "werkstuck"
-                ? "Gips-Werkstücke"
-                : "Unsere Produktpalette"}
+            {KATEGORIE_TEXTE[selectedKategorie]?.titel || "Unsere Produktpalette"}
           </Typography>
           <Typography
             variant={isMobile ? "body1" : "h6"}
             color="text.secondary"
             sx={{ mb: 2 }}
           >
-            {selectedKategorie === "seife"
-              ? "Premium Qualität aus natürlichen Zutaten"
-              : selectedKategorie === "werkstuck"
-                ? "Kunstvolle Gips-Abgüsse und Dekorationen"
-                : "Seifen und Werkstücke aus eigener Herstellung"}
+            {KATEGORIE_TEXTE[selectedKategorie]?.untertitel ||
+              "Seifen, Werkstücke und 3D-Drucke aus eigener Herstellung"}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {filteredProducts.length}{" "}
             {selectedKategorie === "alle"
               ? "Produkte"
-              : selectedKategorie === "seife"
-                ? "Seifen"
-                : "Werkstücke"}{" "}
+              : KATEGORIE_TEXTE[selectedKategorie]?.plural || "Werkstücke"}{" "}
             verfügbar
           </Typography>
         </Box>
@@ -1041,6 +1062,24 @@ const ProductsPage = React.memo(() => {
                               top: 16,
                               right: 16,
                               bgcolor: "rgba(255,255,255,0.95)",
+                              fontWeight: "bold",
+                              backdropFilter: "blur(10px)",
+                            }}
+                          />
+                        );
+                      }
+
+                      // 3D-Druck-spezifische Anzeige
+                      if (product.kategorie === DRUCK3D) {
+                        return (
+                          <Chip
+                            label={product.druckDetails?.material || "3D-Druck"}
+                            size="small"
+                            sx={{
+                              position: "absolute",
+                              top: 16,
+                              right: 16,
+                              bgcolor: "rgba(179,229,252,0.95)",
                               fontWeight: "bold",
                               backdropFilter: "blur(10px)",
                             }}
@@ -1221,6 +1260,19 @@ const ProductsPage = React.memo(() => {
                     <Box sx={{ mb: 2 }}>
                       {(() => {
                         // Kategorie-spezifische Anzeige
+                        if (product.kategorie === DRUCK3D) {
+                          const druckInfo = druckDetailsSummary(product.druckDetails);
+                          return druckInfo ? (
+                            <Typography
+                              variant="body2"
+                              color="text.secondary"
+                              sx={{ fontSize: "0.85rem" }}
+                            >
+                              <strong>Material:</strong> {druckInfo}
+                            </Typography>
+                          ) : null;
+                        }
+
                         if (product.kategorie === "werkstuck") {
                           return (
                             <Typography
@@ -1501,12 +1553,12 @@ const ProductsPage = React.memo(() => {
             <Typography variant="h5" gutterBottom>
               {selectedKategorie === "alle"
                 ? "Keine Produkte verfügbar"
-                : `Keine ${selectedKategorie === "seife" ? "Seifen" : "Werkstücke"} verfügbar`}
+                : `Keine ${KATEGORIE_TEXTE[selectedKategorie]?.plural || "Werkstücke"} verfügbar`}
             </Typography>
             <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
               {selectedKategorie === "alle"
                 ? "Zurzeit sind keine Produkte im Portfolio vorhanden."
-                : `Zurzeit sind keine ${selectedKategorie === "seife" ? "Seifen" : "Werkstücke"} verfügbar.`}
+                : `Zurzeit sind keine ${KATEGORIE_TEXTE[selectedKategorie]?.plural || "Werkstücke"} verfügbar.`}
             </Typography>
             {selectedKategorie !== "alle" && (
               <Button

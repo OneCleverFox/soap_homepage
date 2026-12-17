@@ -16,6 +16,10 @@ function buildEurReport(year, entries, invoices) {
   const warnings = [];
   const income = [];
   const expenses = [];
+  // Der Text wird erst nach der Nummernvergabe fertiggestellt, damit er die Belegnummer enthält.
+  const addWarning = (prefix, recordType, recordId, text, reason = '', fallback = '') => {
+    warnings.push({ prefix, text, recordType, recordId: String(recordId), reason, fallback });
+  };
   const invoiceById = new Map(invoices.map((invoice) => [String(invoice._id), invoice]));
   const invoiceByNumber = new Map(invoices.filter((invoice) => invoice.invoiceNumber).map((invoice) => [String(invoice.invoiceNumber).trim().toLowerCase(), invoice]));
 
@@ -25,7 +29,7 @@ function buildEurReport(year, entries, invoices) {
     if (!paid) continue;
     const date = dateText(invoice.payment?.paidDate || invoice.dates?.invoiceDate);
     if (!date) {
-      warnings.push(`Rechnung ${invoice.invoiceNumber || invoice._id}: Zahlungs-/Belegdatum fehlt; nicht zugeordnet.`);
+      addWarning('Rechnung', 'invoice', invoice._id, 'Zahlungs-/Belegdatum fehlt; nicht zugeordnet.', 'Ohne Datum lässt sich die Rechnung keinem Geschäftsjahr zuordnen.', invoice.invoiceNumber || invoice._id);
       continue;
     }
     const invoiceDate = dateText(invoice.dates?.invoiceDate);
@@ -33,7 +37,7 @@ function buildEurReport(year, entries, invoices) {
     const paidAmount = invoice.payment?.paidAmount == null ? 0 : Number(invoice.payment.paidAmount);
     const partial = Number.isFinite(paidAmount) && Number.isFinite(total) && paidAmount > 0 && cents(paidAmount) < cents(total);
     if (partial && (Number(date.slice(0, 4)) === year || (invoiceDate && Number(invoiceDate.slice(0, 4)) === year))) {
-      warnings.push(`Rechnung ${invoice.invoiceNumber || invoice._id}: Teilzahlung; Zahlungsverlauf und Zuordnung zum Steuerjahr prüfen.`);
+      addWarning('Rechnung', 'invoice', invoice._id, 'Teilzahlung; Zahlungsverlauf und Zuordnung zum Steuerjahr prüfen.', 'Nur ein Teil des Rechnungsbetrags ist bezahlt; berücksichtigt wird der bezahlte Betrag.', invoice.invoiceNumber || invoice._id);
     }
     if (Number(date.slice(0, 4)) !== year) continue;
     const invalid = !Number.isFinite(total) || total < 0 || !Number.isFinite(paidAmount) || paidAmount < 0 || cents(paidAmount) > cents(total);
@@ -41,25 +45,25 @@ function buildEurReport(year, entries, invoices) {
     const amount = paidAmount > 0 ? paidAmount : total;
     const row = {
       id: String(invoice._id), date, reference: invoice.invoiceNumber || '', description: nameOf(invoice),
-      source: invoice.source === 'market' ? 'Marktbeleg' : 'Kundenrechnung',
+      source: invoice.source === 'market' ? 'Marktbeleg' : 'Kundenrechnung', createdAt: invoice.createdAt,
       amount: invalid ? null : euros(cents(amount)), included: !invalid && !conflict,
       status: invalid ? 'Betrag prüfen' : conflict ? 'Storno/Zahlung prüfen' : 'Bezahlt'
     };
-    if (!row.included) warnings.push(`Rechnung ${row.reference || row.id}: ${row.status}; nicht eingerechnet.`);
+    if (!row.included) addWarning('Rechnung', 'invoice', row.id, `${row.status}; nicht eingerechnet.`, 'Betrag, Storno oder Zahlungsstatus der Rechnung sind widersprüchlich oder ungültig.');
     income.push(row);
   }
 
   for (const entry of entries) {
     const date = dateText(entry.datum);
     if (!date) {
-      warnings.push(`EÜR-Eintrag ${entry.steuerlaufnummer || entry.referenznummer || entry._id}: Zahlungs-/Belegdatum fehlt; nicht zugeordnet.`);
+      addWarning('EÜR-Eintrag', 'entry', entry._id, 'Zahlungs-/Belegdatum fehlt; nicht zugeordnet.', 'Ohne Datum lässt sich der Beleg keinem Geschäftsjahr zuordnen und erhält keine Belegnummer.', entry.steuerlaufnummer || entry.referenznummer || entry._id);
       continue;
     }
     if (Number(date.slice(0, 4)) !== year) continue;
     const amount = entry.betrag == null ? NaN : Number(entry.betrag);
     const validAmount = Number.isFinite(amount) && amount >= 0;
     const base = {
-      id: String(entry._id), date, reference: entry.steuerlaufnummer || entry.referenznummer || '',
+      id: String(entry._id), date, reference: entry.referenznummer || '', createdAt: entry.createdAt,
       description: entry.beschreibung || '', amount: validAmount ? euros(cents(amount)) : null
     };
     if (entry.typ === 'einnahme') {
@@ -72,18 +76,18 @@ function buildEurReport(year, entries, invoices) {
       if (linked || linkedId) {
         included = false;
         status = includedInvoice ? 'Bereits als Rechnung erfasst' : 'Verknüpfte Rechnung prüfen';
-        if (!includedInvoice) warnings.push(`Einnahme ${base.reference || base.id}: ${status}; nicht eingerechnet.`);
+        if (!includedInvoice) addWarning('Einnahme', 'entry', base.id, `${status}; nicht eingerechnet.`, 'Die verknüpfte Rechnung ist in diesem Jahr nicht als bezahlt enthalten; die Einnahme wurde deshalb nicht gezählt.');
       } else if (!validAmount || !['bezahlt', 'offen'].includes(entry.einnahmeZahlstatus)) {
         included = false;
         status = 'Betrag oder Bezahlstatus prüfen';
-        warnings.push(`Einnahme ${base.reference || base.id}: ${status}; nicht eingerechnet.`);
+        addWarning('Einnahme', 'entry', base.id, `${status}; nicht eingerechnet.`, 'Der Betrag ist ungültig oder der Bezahlstatus wurde noch nicht bestätigt.');
       } else if (entry.einnahmeZahlstatus === 'offen') {
         included = false;
         status = 'Offen';
       } else if (maybeDuplicate && !entry.einnahmeEigenstaendig) {
         included = false;
         status = 'Mögliche Dublette prüfen';
-        warnings.push(`Einnahme ${base.reference || base.id}: gleicher Betrag und Tag wie eine Rechnung; nicht eingerechnet.`);
+        addWarning('Einnahme', 'entry', base.id, 'gleicher Betrag und Tag wie eine Rechnung; nicht eingerechnet.', 'Möglicherweise doppelt erfasst. Als eigenständige Einnahme bestätigen, falls es keine Dublette ist.');
       }
       income.push({ ...base, source: 'Manuelle Einnahme', included, status });
       continue;
@@ -104,7 +108,12 @@ function buildEurReport(year, entries, invoices) {
         status = 'Manuell bestätigt';
       }
     }
-    if (deductible === null) warnings.push(`Ausgabe ${base.reference || base.id}: ${status}; nicht eingerechnet.`);
+    if (deductible === null) {
+      const reason = status === 'Abziehbaren Betrag prüfen'
+        ? 'Der abziehbare Betrag fehlt, ist ungültig oder liegt über dem Belegbetrag. Deshalb wurde dieser Beleg nicht eingerechnet.'
+        : 'Kategorie oder Belegbetrag ist ungültig. Deshalb wurde dieser Beleg nicht eingerechnet.';
+      addWarning('Ausgabe', 'entry', base.id, `${status}; nicht eingerechnet.`, reason);
+    }
     expenses.push({
       ...base, source: entry.fahrt ? 'Fahrtkosten' : entry.strom ? 'Stromkosten' : 'EÜR-Beleg', category: category?.label || 'Unbekannte Kategorie',
       categoryId: category?.id || '', line: year === 2026 ? (category?.line2026 || '') : '',
@@ -122,10 +131,30 @@ function buildEurReport(year, entries, invoices) {
       pending: rows.filter((row) => !row.included).length
     };
   }).filter((category) => category.amount || category.pending || expenses.some((row) => row.categoryId === category.id));
-  income.sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference));
-  expenses.sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference));
+  // Reihenfolge: Zahlungs-/Belegdatum, danach Erfassungszeitpunkt. Nachträglich erfasste Belege
+  // rutschen so an ihre zeitlich richtige Stelle und alle Folgenummern verschieben sich.
+  const stamp = (value) => {
+    const date = value ? new Date(value) : null;
+    return date && !Number.isNaN(date.getTime()) ? date.toISOString() : '';
+  };
+  const order = (a, b) => a.date.localeCompare(b.date) || stamp(a.createdAt).localeCompare(stamp(b.createdAt)) || a.id.localeCompare(b.id);
+  const number = (rows, type) => {
+    rows.sort(order);
+    rows.forEach((row, index) => {
+      row.belegnummerTyp = type;
+      row.belegnummerWert = index + 1;
+      row.belegnummer = `${type}-${String(index + 1).padStart(4, '0')}`;
+      delete row.createdAt;
+    });
+  };
+  number(income, 'E');
+  number(expenses, 'A');
+  const numberById = new Map([...income, ...expenses].map((row) => [row.id, row.belegnummer]));
+  const finalWarnings = warnings.map(({ prefix, text, fallback, ...rest }) => ({
+    ...rest, message: `${prefix} ${numberById.get(rest.recordId) || fallback || rest.recordId}: ${text}`
+  }));
   return {
-    year, income, expenses, warnings, categoryTotals,
+    year, income, expenses, warnings: finalWarnings, categoryTotals,
     totals: { income: totalIncome, expenses: totalExpenses, result: warnings.length ? null : euros(cents(totalIncome) - cents(totalExpenses)) }
   };
 }

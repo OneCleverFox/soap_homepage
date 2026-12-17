@@ -4,6 +4,7 @@ const marketReceipt = require('../../controllers/marketReceipt');
 const multer = require('multer');
 const Invoice = require('../../models/Invoice');
 const mongoose = require('mongoose');
+const { guardClosedYear } = require('../../middleware/closedYearGuard');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -14,9 +15,9 @@ function uploadMarketAttachment(req, res, next) {
     next();
   });
 }
-router.post('/market-receipts', uploadMarketAttachment, marketReceipt.create);
-router.put('/market-receipts/:id', uploadMarketAttachment, marketReceipt.update);
-router.delete('/market-receipts/:id', marketReceipt.remove);
+router.post('/market-receipts', uploadMarketAttachment, guardClosedYear, marketReceipt.create);
+router.put('/market-receipts/:id', uploadMarketAttachment, guardClosedYear, marketReceipt.update);
+router.delete('/market-receipts/:id', guardClosedYear, marketReceipt.remove);
 router.get('/:id/market-attachment', marketReceipt.download);
 router.get('/:id/market-preview', marketReceipt.preview);
 
@@ -42,7 +43,7 @@ router.get('/', invoiceService.getAllInvoices);
 // @route   POST /api/admin/invoices
 // @desc    Create new invoice
 // @access  Private (Admin)
-router.post('/', invoiceService.createInvoice);
+router.post('/', guardClosedYear, invoiceService.createInvoice);
 
 // @route   POST /api/admin/invoices/preview
 // @desc    Preview invoice before creating
@@ -72,16 +73,16 @@ router.post('/:id/send-email', rejectMarketChanges, invoiceService.sendInvoiceEm
 // @route   PUT /api/admin/invoices/:id
 // @desc    Update invoice
 // @access  Private (Admin)
-router.put('/:id', rejectMarketChanges, invoiceService.updateInvoice);
+router.put('/:id', rejectMarketChanges, guardClosedYear, invoiceService.updateInvoice);
 
 // @route   PATCH /api/admin/invoices/:id/status
 // @desc    Update invoice status
 // @access  Private (Admin)
-router.patch('/:id/status', rejectMarketChanges, invoiceService.updateInvoiceStatus);
+router.patch('/:id/status', rejectMarketChanges, guardClosedYear, invoiceService.updateInvoiceStatus);
 
 // @route   DELETE /api/admin/invoices/:id
 // @desc    Delete invoice (only drafts)
 // @access  Private (Admin)
-router.delete('/:id', rejectMarketChanges, invoiceService.deleteInvoice);
+router.delete('/:id', rejectMarketChanges, guardClosedYear, invoiceService.deleteInvoice);
 
 module.exports = router;

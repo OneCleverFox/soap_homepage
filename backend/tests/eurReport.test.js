@@ -12,6 +12,27 @@ const { prepareFahrtkosten } = require('../src/services/fahrtkosten');
 const { prepareStromkosten } = require('../src/services/stromkosten');
 const stromkostenController = require('../src/controllers/stromkostenController');
 const { categoryFilter, buildFilterOptions } = require('../src/services/eurFilters');
+const GeschaeftsjahrStatus = require('../src/models/GeschaeftsjahrStatus');
+const numbering = require('../src/services/belegnummern');
+const { guardClosedYear } = require('../src/middleware/closedYearGuard');
+
+// Die Datenbank wird nicht angesprochen: Jahresstatus, Schreibvorgänge und Nummernvergabe sind ersetzt.
+let closedYears = [];
+const bulkWrites = [];
+const renumbered = [];
+GeschaeftsjahrStatus.find = (filter) => ({
+  select() { return this; },
+  async lean() { return closedYears.filter((jahr) => filter.jahr.$in.includes(jahr)).map((jahr) => ({ jahr })); }
+});
+GeschaeftsjahrStatus.findOne = (filter) => ({
+  async lean() { return closedYears.includes(filter.jahr) ? { jahr: filter.jahr, abgeschlossen: true, abgeschlossenAm: new Date('2026-12-31') } : null; }
+});
+GeschaeftsjahrStatus.findOneAndUpdate = async (filter, update) => {
+  closedYears = update.$set.abgeschlossen ? [...new Set([...closedYears, filter.jahr])] : closedYears.filter((year) => year !== filter.jahr);
+};
+GuVRechnung.bulkWrite = async (operations) => { bulkWrites.push(...operations); };
+const realRenumberYearsSafely = numbering.renumberYearsSafely;
+numbering.renumberYearsSafely = async (years) => { renumbered.push(years); return []; };
 
 const invoice = (id, date, total, extra = {}) => ({
   _id: id, invoiceNumber: id, dates: { invoiceDate: date }, status: 'paid',
@@ -95,7 +116,7 @@ test('Excel und mehrseitiges PDF enthalten Einzelpositionen und Prüfpunkte', as
     assert.equal(workbook.getWorksheet('Übersicht').getCell('B3').value, 100);
     assert.equal(workbook.getWorksheet('Übersicht').getCell('B4').value, 990);
     assert.equal(workbook.getWorksheet('Ausgaben').rowCount, 101);
-    assert.match(workbook.getWorksheet('Prüfpunkte').getCell('A4').value, /Ausgabe-99/);
+    assert.match(workbook.getWorksheet('Prüfpunkte').getCell('A4').value, /Ausgabe A-0100/);
     const pdf = response();
     await controller.pdf({ query: { year: '2026' } }, pdf);
     assert.equal(pdf.statusCode, 200);
@@ -156,6 +177,18 @@ test('Ungeprüfte Sonderausgaben zählen voll, gespeicherte Teilabzüge bleiben 
   assert.deepEqual(report.warnings, []);
 });
 
+test('Prüfpunkte enthalten eine verständliche Erklärung und die ID zum betroffenen EÜR-Eintrag', () => {
+  const report = buildEurReport(2026, [
+    entry('datensatz-1', '2026-03-01', 100, { steuerKategorie: 'bewirtung', steuerAbzug: 110 })
+  ], []);
+  assert.deepEqual(report.warnings[0], {
+    message: 'Ausgabe A-0001: Abziehbaren Betrag prüfen; nicht eingerechnet.',
+    recordType: 'entry',
+    recordId: 'datensatz-1',
+    reason: 'Der abziehbare Betrag fehlt, ist ungültig oder liegt über dem Belegbetrag. Deshalb wurde dieser Beleg nicht eingerechnet.'
+  });
+});
+
 test('Fahrtkosten lehnen ungültige Daten und unvollständige Angaben ab', () => {
   const data = { datum: '2026-03-01', start: 'A', ziel: 'B', anlass: 'Termin', kilometer: '10', bestaetigt: true };
   for (const change of [
@@ -167,10 +200,11 @@ test('Fahrtkosten lehnen ungültige Daten und unvollständige Angaben ab', () =>
   }
 });
 
-test('Fahrtkosten-API speichert berechnete Werte und Jahreswechsel verwirft alte Laufnummer', async () => {
+test('Fahrtkosten-API speichert berechnete Werte und gleicht beim Jahreswechsel beide Jahre ab', async () => {
   const oldCreate = GuVRechnung.create;
   const oldFind = GuVRechnung.findOne;
   const current = {
+    datum: new Date('2025-12-31T00:00:00.000Z'),
     geschaeftsjahr: 2025,
     set(data) { this.data = data; },
     async save() { return this.data; }
@@ -188,7 +222,7 @@ test('Fahrtkosten-API speichert berechnete Werte und Jahreswechsel verwirft alte
     await fahrtkostenController.update({ body: { ...body, bestaetigt: false }, params: { id: '507f1f77bcf86cd799439011' } }, updated);
     assert.equal(updated.code, 200);
     assert.equal(updated.body.data.steuerAbzug, null);
-    assert.equal(updated.body.data.steuerlaufnummer, null);
+    assert.deepEqual(renumbered.at(-1), [2026, 2025]);
     const invalid = response();
     await fahrtkostenController.create({ body: { ...body, kilometer: '-1' } }, invalid);
     assert.equal(invalid.code, 400);
@@ -218,12 +252,13 @@ test('Fahrtkosten und geschätzte Stromkosten erscheinen mit Einzelangaben in Ex
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(excel.body);
     const sheet = workbook.getWorksheet('Ausgaben');
-    assert.match(sheet.getCell('C2').value, /Zuhause - Lieferant; Anlass: Material/);
-    assert.equal(sheet.getCell('F2').value, 12);
-    assert.equal(sheet.getCell('H2').value, 'Manuell bestätigt');
-    assert.match(sheet.getCell('C3').value, /3D-Drucker/);
-    assert.match(sheet.getCell('C3').value, /geschätzt: 50 h x 200 W/);
-    assert.equal(sheet.getCell('F3').value, 3.2);
+    assert.match(sheet.getCell('D2').value, /Zuhause - Lieferant; Anlass: Material/);
+    assert.equal(sheet.getCell('B2').value, 'A-0001');
+    assert.equal(sheet.getCell('G2').value, 12);
+    assert.equal(sheet.getCell('I2').value, 'Manuell bestätigt');
+    assert.match(sheet.getCell('D3').value, /3D-Drucker/);
+    assert.match(sheet.getCell('D3').value, /geschätzt: 50 h x 200 W/);
+    assert.equal(sheet.getCell('G3').value, 3.2);
     const pdf = response();
     await controller.pdf({ query: { year: '2026' } }, pdf);
     const parsed = await pdfParse(new Uint8Array(pdf.body));
@@ -261,7 +296,7 @@ test('Stromkosten berechnen und speichern Verbrauch, frei wählbaren Preis und Z
 test('Stromkosten-API berechnet Werte serverseitig und erhält Daten beim Bearbeiten', async () => {
   const oldCreate = GuVRechnung.create;
   const oldFind = GuVRechnung.findOne;
-  const current = { geschaeftsjahr: 2026, set(data) { this.data = data; }, async save() { return this.data; } };
+  const current = { datum: new Date('2026-12-31T00:00:00.000Z'), geschaeftsjahr: 2026, set(data) { this.data = data; }, async save() { return this.data; } };
   GuVRechnung.create = async (data) => data;
   GuVRechnung.findOne = async (filter) => {
     assert.deepEqual(filter.strom, { $ne: null });
@@ -278,7 +313,7 @@ test('Stromkosten-API berechnet Werte serverseitig und erhält Daten beim Bearbe
     await stromkostenController.update({ body: { ...body, preis: '0,35' }, params: { id: '507f1f77bcf86cd799439011' } }, updated);
     assert.equal(updated.code, 200);
     assert.equal(updated.body.data.betrag, 35);
-    assert.equal(updated.body.data.steuerlaufnummer, null);
+    assert.deepEqual(renumbered.at(-1), [2027, 2026]);
     const invalid = response();
     await stromkostenController.create({ body: { ...body, verbrauch: '-1' } }, invalid);
     assert.equal(invalid.code, 400);
@@ -430,3 +465,196 @@ test('Filteroptionen laden aggregierte Einträge und Rechnungen', async () => {
     Invoice.aggregate = oldInvoiceAggregate;
   }
 });
+
+const response = () => ({
+  statusCode: 200,
+  status(code) { this.statusCode = code; return this; },
+  json(body) { this.body = body; return this; }
+});
+const lean = (value) => ({ select() { return this; }, async lean() { return value; } });
+const numbered = (label, value, typ = 'A') => ({ steuerlaufnummer: label, steuerlaufnummerWert: value, steuerlaufnummerTyp: typ, steuerlaufnummerJahr: 2026 });
+
+test('Belegnummern folgen der Zeitreihenfolge und nachgereichte Belege schieben Folgenummern weiter', () => {
+  const entries = [
+    entry('a', '2026-10-05', 10, { createdAt: '2026-10-05T08:00:00Z' }),
+    entry('b', '2026-11-01', 10, { createdAt: '2026-11-01T08:00:00Z' })
+  ];
+  const ids = (report) => report.expenses.map((row) => `${row.belegnummer}:${row.id}`);
+  assert.deepEqual(ids(buildEurReport(2026, entries, [])), ['A-0001:a', 'A-0002:b']);
+  entries.push(entry('c', '2026-10-20', 10, { createdAt: '2026-12-10T08:00:00Z' }));
+  assert.deepEqual(ids(buildEurReport(2026, entries, [])), ['A-0001:a', 'A-0002:c', 'A-0003:b']);
+  const report = buildEurReport(2026, [entry('same-2', '2026-05-01', 5, { createdAt: '2026-05-01T10:00:00Z' }), entry('same-1', '2026-05-01', 5, { createdAt: '2026-05-01T09:00:00Z' })], [invoice('R-7', '2026-02-01', 100)]);
+  assert.deepEqual(ids(report), ['A-0001:same-1', 'A-0002:same-2']);
+  assert.equal(report.income[0].belegnummer, 'E-0001');
+  assert.equal(report.income[0].reference, 'R-7');
+});
+
+test('Die Nummernprüfung ändert nur abweichende Belege und entfernt Altnummern anderer Jahre', () => {
+  const entries = [
+    entry('a', '2026-10-05', 10, numbered('A-0001', 1)),
+    entry('c', '2026-10-20', 10, { createdAt: '2026-12-10T08:00:00Z' }),
+    entry('b', '2026-11-01', 10, numbered('A-0002', 2)),
+    entry('verschoben', '2025-12-31', 10, numbered('A-0009', 9)),
+    entry('altjahr', '2025-05-01', 10, { ...numbered('A-0001', 1), steuerlaufnummerJahr: 2025 })
+  ];
+  const operations = numbering.planRenumbering(2026, entries, buildEurReport(2026, entries, []));
+  const changes = Object.fromEntries(operations.map((item) => [String(item.updateOne.filter._id), item.updateOne.update.$set]));
+  assert.deepEqual(Object.keys(changes).sort(), ['b', 'c', 'verschoben']);
+  assert.equal(changes.c.steuerlaufnummer, 'A-0002');
+  assert.equal(changes.b.steuerlaufnummer, 'A-0003');
+  assert.equal(changes.b.steuerlaufnummerWert, 3);
+  assert.equal(changes.verschoben.steuerlaufnummer, null);
+  assert.equal(changes.verschoben.steuerlaufnummerJahr, null);
+});
+
+test('Die Nummernvergabe schreibt in offenen Jahren, ist wiederholbar und lässt abgeschlossene Jahre unverändert', async () => {
+  const oldGuvFind = GuVRechnung.find;
+  const oldInvoiceFind = Invoice.find;
+  const entries = [entry('a', '2026-03-01', 10), entry('b', '2026-04-01', 10)];
+  GuVRechnung.find = () => lean(entries);
+  Invoice.find = () => lean([]);
+  try {
+    bulkWrites.length = 0;
+    closedYears = [];
+    assert.equal((await numbering.renumberYear(2026)).updated, 2);
+    assert.equal(bulkWrites.length, 2);
+    entries[0] = { ...entries[0], ...numbered('A-0001', 1) };
+    entries[1] = { ...entries[1], ...numbered('A-0002', 2) };
+    bulkWrites.length = 0;
+    assert.equal((await numbering.renumberYear(2026)).updated, 0);
+    assert.equal(bulkWrites.length, 0);
+    entries.push(entry('nachtrag', '2026-03-15', 10, { createdAt: '2026-12-01T00:00:00Z' }));
+    assert.equal((await numbering.renumberYear(2026)).updated, 2);
+    closedYears = [2026];
+    bulkWrites.length = 0;
+    const closed = await numbering.renumberYear(2026);
+    assert.equal(closed.closed, true);
+    assert.equal(bulkWrites.length, 0);
+  } finally {
+    closedYears = [];
+    GuVRechnung.find = oldGuvFind;
+    Invoice.find = oldInvoiceFind;
+  }
+});
+
+test('Der Abgleich lädt alle gespeicherten Nummernfelder, damit unveränderte Belege nicht neu geschrieben werden', async () => {
+  const oldGuvFind = GuVRechnung.find;
+  const oldInvoiceFind = Invoice.find;
+  let selected = '';
+  GuVRechnung.find = () => ({ select(fields) { selected = fields; return this; }, async lean() { return []; } });
+  Invoice.find = () => lean([]);
+  try {
+    await numbering.loadYearData(2026);
+    for (const field of ['steuerlaufnummer', 'steuerlaufnummerWert', 'steuerlaufnummerTyp', 'steuerlaufnummerJahr', 'createdAt']) {
+      assert.ok(selected.split(' ').includes(field), `${field} fehlt`);
+    }
+  } finally {
+    GuVRechnung.find = oldGuvFind;
+    Invoice.find = oldInvoiceFind;
+  }
+});
+
+test('Abgeschlossene Geschäftsjahre sperren Erfassen, Ändern und Löschen von EÜR-Einträgen', async () => {
+  const oldFindById = GuVRechnung.findById;
+  const oldDelete = GuVRechnung.findByIdAndDelete;
+  let deleted = 0;
+  GuVRechnung.findById = () => lean({ datum: new Date('2026-05-01T00:00:00.000Z'), betrag: 5 });
+  GuVRechnung.findByIdAndDelete = async () => { deleted += 1; return { _id: 'x' }; };
+  closedYears = [2026];
+  const before = renumbered.length;
+  try {
+    const created = response();
+    await guvController.createGuVRechnung({ body: { datum: '2026-12-01', typ: 'einkauf', beschreibung: 'Test', betrag: 5 } }, created);
+    assert.equal(created.statusCode, 423);
+    assert.equal(created.body.code, 'YEAR_CLOSED');
+    const updated = response();
+    await guvController.updateGuVRechnung({ params: { id: 'x' }, body: { beschreibung: 'neu' } }, updated);
+    assert.equal(updated.statusCode, 423);
+    const moved = response();
+    await guvController.updateGuVRechnung({ params: { id: 'x' }, body: { datum: '2027-01-02' } }, moved);
+    assert.equal(moved.statusCode, 423);
+    const removed = response();
+    await guvController.deleteGuVRechnung({ params: { id: 'x' } }, removed);
+    assert.equal(removed.statusCode, 423);
+    assert.equal(deleted, 0);
+    const sequence = response();
+    await guvController.generateSteuerlaufnummern({ body: { geschaeftsjahr: 2026 } }, sequence);
+    assert.equal(sequence.statusCode, 423);
+    assert.equal(renumbered.length, before);
+    closedYears = [];
+    const reopened = response();
+    await guvController.deleteGuVRechnung({ params: { id: 'x' } }, reopened);
+    assert.equal(reopened.statusCode, 200);
+    assert.equal(deleted, 1);
+    assert.deepEqual(renumbered.at(-1), [2026]);
+  } finally {
+    closedYears = [];
+    GuVRechnung.findById = oldFindById;
+    GuVRechnung.findByIdAndDelete = oldDelete;
+  }
+});
+
+test('Geschäftsjahr schließen und öffnen erfordert Bestätigung und nummeriert vor dem Schließen neu', async () => {
+  const oldGuvFind = GuVRechnung.find;
+  const oldInvoiceFind = Invoice.find;
+  GuVRechnung.find = () => lean([entry('a', '2026-03-01', 10)]);
+  Invoice.find = () => lean([]);
+  closedYears = [];
+  bulkWrites.length = 0;
+  try {
+    const unconfirmed = response();
+    await controller.setYearStatus({ body: { year: 2026, closed: true } }, unconfirmed);
+    assert.equal(unconfirmed.statusCode, 400);
+    assert.deepEqual(closedYears, []);
+    const invalid = response();
+    await controller.setYearStatus({ body: { year: 2026, closed: 'ja', confirm: true } }, invalid);
+    assert.equal(invalid.statusCode, 400);
+    const closing = response();
+    await controller.setYearStatus({ body: { year: 2026, closed: true, confirm: true }, user: { email: 'admin@example.test' } }, closing);
+    assert.equal(closing.body.data.closed, true);
+    assert.equal(bulkWrites.length, 1);
+    const status = response();
+    await controller.yearStatus({ query: { year: '2026' } }, status);
+    assert.equal(status.body.data.closed, true);
+    const reopening = response();
+    await controller.setYearStatus({ body: { year: 2026, closed: false, confirm: true } }, reopening);
+    assert.equal(reopening.body.data.closed, false);
+  } finally {
+    closedYears = [];
+    GuVRechnung.find = oldGuvFind;
+    Invoice.find = oldInvoiceFind;
+  }
+});
+
+test('Rechnungen bezahlter Einnahmen aus abgeschlossenen Jahren sind gesperrt, spätere Zahlungen bleiben möglich', async () => {
+  const oldFindById = Invoice.findById;
+  const id = '507f1f77bcf86cd799439011';
+  const thisYear = new Date().getUTCFullYear();
+  const run = async (request) => {
+    const res = response();
+    let passed = false;
+    await guardClosedYear(request, res, () => { passed = true; });
+    return { passed, res };
+  };
+  try {
+    closedYears = [2026, thisYear];
+    Invoice.findById = () => lean({ status: 'paid', payment: { status: 'paid', paidDate: new Date('2026-03-01T00:00:00Z') }, dates: { invoiceDate: new Date('2026-02-01T00:00:00Z') } });
+    let result = await run({ method: 'PUT', params: { id }, body: { notes: 'x' } });
+    assert.equal(result.passed, false);
+    assert.equal(result.res.statusCode, 423);
+    Invoice.findById = () => lean({ status: 'sent', payment: { status: 'pending' }, dates: { invoiceDate: new Date('2026-02-01T00:00:00Z') } });
+    result = await run({ method: 'PATCH', params: { id }, body: { status: 'paid', paidDate: '2027-01-05' } });
+    assert.equal(result.passed, true);
+    result = await run({ method: 'PATCH', params: { id }, body: { status: 'paid', paidDate: '2026-12-30' } });
+    assert.equal(result.res.statusCode, 423);
+    result = await run({ method: 'POST', params: {}, body: {} });
+    assert.equal(result.res.statusCode, 423);
+    closedYears = [];
+    assert.equal((await run({ method: 'POST', params: {}, body: {} })).passed, true);
+  } finally {
+    closedYears = [];
+    Invoice.findById = oldFindById;
+  }
+});
+
+test.after(() => { numbering.renumberYearsSafely = realRenumberYearsSafely; });

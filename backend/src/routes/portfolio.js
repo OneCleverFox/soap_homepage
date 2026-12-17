@@ -807,7 +807,8 @@ router.get('/with-prices', async (req, res) => {
         // Preis-Logik: Verwende gespeicherten Preis, falls vorhanden, sonst berechne automatisch
         const gespeicherterPreis = item.preis || 0;
         const automatischerPreis = Math.ceil(priceData.gesamtpreis * 1.5); // 50% Marge
-        const basispreis = gespeicherterPreis > 0 ? gespeicherterPreis : automatischerPreis;
+        // 3D-Druck-Produkte haben nur einen festen Verkaufspreis, keine Rezeptur-Berechnung
+        const basispreis = gespeicherterPreis > 0 || item.kategorie === 'druck3d' ? gespeicherterPreis : automatischerPreis;
         const pricing = calculateEffectivePrice({ preis: basispreis, sale: item.sale });
         
         // Namen für Frontend-Anzeige hinzufügen

@@ -4,6 +4,7 @@ const ExcelJS = require('exceljs');
 const express = require('express');
 const Invoice = require('../src/models/Invoice');
 const GuVRechnung = require('../src/models/GuVRechnung');
+const GeschaeftsjahrStatus = require('../src/models/GeschaeftsjahrStatus');
 const marketReceipt = require('../src/controllers/marketReceipt');
 
 function response() {
@@ -179,8 +180,16 @@ test('Marktbeleg-Routen akzeptieren Bearbeitung mit Datei und anschlieÃŸendes LÃ
   const originalUpdate = Invoice.findOneAndUpdate;
   const originalDelete = Invoice.findOneAndDelete;
   const originalExists = GuVRechnung.exists;
+  const originalFindById = Invoice.findById;
+  const originalStatusFind = GeschaeftsjahrStatus.find;
+  let closedYears = [];
   let changes;
   GuVRechnung.exists = async () => null;
+  Invoice.findById = () => ({ select() { return this; }, async lean() { return { status: 'paid', payment: { paidDate: new Date('2026-11-30T12:00:00Z') } }; } });
+  GeschaeftsjahrStatus.find = (filter) => ({
+    select() { return this; },
+    async lean() { return closedYears.filter((year) => filter.jahr.$in.includes(year)).map((jahr) => ({ jahr })); }
+  });
   Invoice.findOneAndUpdate = async (filter, update) => {
     changes = update.$set;
     return { _id: filter._id, invoiceNumber: '2026-000026' };
@@ -195,13 +204,23 @@ test('Marktbeleg-Routen akzeptieren Bearbeitung mit Datei und anschlieÃŸendes LÃ
     const workbook = new ExcelJS.Workbook();
     workbook.addWorksheet('VerkÃ¤ufe').addRow(['Seife', 42]);
     const data = await workbook.xlsx.writeBuffer();
-    const form = new FormData();
-    form.append('venue', 'Markt');
-    form.append('date', '2026-11-30');
-    form.append('amount', '42');
-    form.append('file', new Blob([data]), 'verkauf.xlsx');
+    const form = () => {
+      const body = new FormData();
+      body.append('venue', 'Markt');
+      body.append('date', '2026-11-30');
+      body.append('amount', '42');
+      body.append('file', new Blob([data]), 'verkauf.xlsx');
+      return body;
+    };
     const url = `http://127.0.0.1:${server.address().port}/invoices/market-receipts/507f1f77bcf86cd799439011`;
-    const updated = await fetch(url, { method: 'PUT', body: form });
+    closedYears = [2026];
+    const locked = await fetch(url, { method: 'PUT', body: form() });
+    assert.equal(locked.status, 423);
+    assert.equal((await locked.json()).code, 'YEAR_CLOSED');
+    assert.equal((await fetch(url, { method: 'DELETE' })).status, 423);
+    assert.equal(changes, undefined);
+    closedYears = [];
+    const updated = await fetch(url, { method: 'PUT', body: form() });
     assert.equal(updated.status, 200);
     assert.equal(changes.marketAttachment.name, 'verkauf.xlsx');
     assert.equal(changes['amounts.total'], 42);
@@ -211,6 +230,8 @@ test('Marktbeleg-Routen akzeptieren Bearbeitung mit Datei und anschlieÃŸendes LÃ
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     Invoice.findOneAndUpdate = originalUpdate;
     Invoice.findOneAndDelete = originalDelete;
+    Invoice.findById = originalFindById;
+    GeschaeftsjahrStatus.find = originalStatusFind;
     GuVRechnung.exists = originalExists;
   }
 });
