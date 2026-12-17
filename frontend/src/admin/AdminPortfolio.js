@@ -54,6 +54,15 @@ import portfolioAdminService from '../services/portfolioAdminService';
 import { getImageUrl, getPlaceholderImage } from '../utils/imageUtils';
 import { invalidateProductsCache } from '../utils/cacheUtils';
 
+// Gründe, warum ein aktives Produkt nicht in den WhatsApp-/Meta-Katalog übertragen wird (gleiche Regeln wie der Feed).
+export const metaCatalogIssues = (item) => {
+  if (!item || item.aktiv !== true) return [];
+  const issues = [];
+  if (item.hatHauptbild === false) issues.push('kein Hauptbild');
+  if (!(Number(item.preis) > 0)) issues.push('kein Preis');
+  return issues;
+};
+
 // Öffentlicher Feed-Link: in Produktion die Backend-URL aus REACT_APP_API_URL, lokal relativ zur aktuellen Seite.
 export const metaFeedUrl = (apiBase = process.env.REACT_APP_API_URL || '/api', origin = window.location.origin) => {
   const base = /^https?:\/\//.test(apiBase) ? apiBase : `${origin}${apiBase.startsWith('/') ? '' : '/'}${apiBase}`;
@@ -857,7 +866,9 @@ const AdminPortfolio = () => {
       const response = await portfolioAdminService.getById(productId);
       const updatedItem = response.data || response; // Extrahiere data aus Response
       setPortfolioItems(prevItems => 
-        prevItems.map(item => item._id === productId ? updatedItem : item)
+        prevItems.map(item => item._id === productId
+          ? { ...updatedItem, hatHauptbild: imageType === 'hauptbild' ? true : item.hatHauptbild }
+          : item)
       );
     } catch (err) {
       console.error('Fehler beim Upload:', err);
@@ -876,7 +887,9 @@ const AdminPortfolio = () => {
         const response = await portfolioAdminService.getById(productId);
         const updatedItem = response.data || response; // Extrahiere data aus Response
         setPortfolioItems(prevItems => 
-          prevItems.map(item => item._id === productId ? updatedItem : item)
+          prevItems.map(item => item._id === productId
+            ? { ...updatedItem, hatHauptbild: imageType === 'hauptbild' ? false : item.hatHauptbild }
+            : item)
         );
       } catch (err) {
         console.error('Fehler beim Löschen:', err);
@@ -1151,6 +1164,18 @@ const AdminPortfolio = () => {
             </Alert>
           )}
 
+          {(() => {
+            const missing = portfolioItems.filter((item) => metaCatalogIssues(item).length > 0);
+            if (!missing.length) return null;
+            return (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                {missing.length === 1 ? '1 aktives Produkt wird' : `${missing.length} aktive Produkte werden`} nicht in den
+                WhatsApp-/Meta-Katalog übertragen, weil Hauptbild oder Preis fehlen: {missing.map((item) => item.name).join(', ')}.
+                Meta akzeptiert nur Produkte mit Bild und Preis.
+              </Alert>
+            );
+          })()}
+
           {/* Cards Grid */}
           <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
             {filteredItems.map((item) => (
@@ -1218,6 +1243,11 @@ const AdminPortfolio = () => {
                   </Box>
                   
                   <CardContent sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2 } }}>
+                    {metaCatalogIssues(item).length > 0 && (
+                      <Alert severity="warning" sx={{ mb: 1, py: 0, '& .MuiAlert-message': { fontSize: '0.8rem' } }}>
+                        Nicht im WhatsApp-/Meta-Katalog: {metaCatalogIssues(item).join(' und ')}.
+                      </Alert>
+                    )}
                     {/* Category Badge */}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
                       <Chip 

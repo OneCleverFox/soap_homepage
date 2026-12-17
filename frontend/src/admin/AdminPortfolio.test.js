@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act as legacyAct, Simulate } from 'react-dom/test-utils';
-import AdminPortfolio, { metaFeedUrl } from './AdminPortfolio';
+import AdminPortfolio, { metaFeedUrl, metaCatalogIssues } from './AdminPortfolio';
 import portfolioAdminService from '../services/portfolioAdminService';
 
 jest.mock('../services/portfolioAdminService', () => ({
@@ -148,6 +148,33 @@ test('Der Katalog-Dialog zeigt den absoluten Feed-Link für Produktion und lokal
     await act(async () => { Simulate.click(button('WhatsApp-/Meta-Katalog')); });
     expect(document.body.textContent).toContain('Produkte in WhatsApp Business anzeigen');
     expect(field('Feed-Link').value).toMatch(/\/feeds\/meta-katalog\.csv$/);
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('Aktive Produkte ohne Hauptbild oder Preis werden als nicht im Meta-Katalog gekennzeichnet', async () => {
+  expect(metaCatalogIssues({ aktiv: true, hatHauptbild: false, preis: 5 })).toEqual(['kein Hauptbild']);
+  expect(metaCatalogIssues({ aktiv: true, hatHauptbild: false, preis: 0 })).toEqual(['kein Hauptbild', 'kein Preis']);
+  expect(metaCatalogIssues({ aktiv: true, hatHauptbild: true, preis: 5 })).toEqual([]);
+  expect(metaCatalogIssues({ aktiv: false, hatHauptbild: false, preis: 0 })).toEqual([]);
+  portfolioAdminService.getAll.mockResolvedValue({ data: [
+    { _id: 'a', kategorie: 'druck3d', name: 'Ohne Bild', gramm: 10, preis: 5, aktiv: true, hatHauptbild: false },
+    { _id: 'b', kategorie: 'druck3d', name: 'Mit Bild', gramm: 10, preis: 5, aktiv: true, hatHauptbild: true },
+    { _id: 'c', kategorie: 'druck3d', name: 'Inaktiv ohne Bild', gramm: 10, preis: 5, aktiv: false, hatHauptbild: false }
+  ] });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    expect(container.textContent).toContain('1 aktives Produkt wird nicht in den WhatsApp-/Meta-Katalog übertragen');
+    expect(container.textContent).toContain('weil Hauptbild oder Preis fehlen: Ohne Bild.');
+    const hints = Array.from(container.querySelectorAll('.MuiCard-root')).filter((card) => card.textContent.includes('Nicht im WhatsApp-/Meta-Katalog'));
+    expect(hints).toHaveLength(1);
+    expect(hints[0].textContent).toContain('Ohne Bild');
+    expect(hints[0].textContent).toContain('kein Hauptbild');
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();

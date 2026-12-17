@@ -115,6 +115,13 @@ router.get('/', async (req, res) => {
         giesswerkstoff: 1,
         createdAt: 1,
         updatedAt: 1,
+        // Nur ein Kennzeichen, ob ein Hauptbild existiert (ohne die Bilddaten zu laden); nötig für den Meta-Katalog-Hinweis
+        hatHauptbild: {
+          $or: [
+            { $gt: [{ $strLenCP: { $ifNull: ['$bilder.hauptbild', ''] } }, 0] },
+            { $gt: [{ $strLenCP: { $ifNull: ['$bilder.hauptbildData.contentType', ''] } }, 0] }
+          ]
+        },
         // Bilder-Struktur OHNE Base64-Daten
         'bilder.galerie': {
           $map: {
