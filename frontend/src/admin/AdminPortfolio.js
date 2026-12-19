@@ -131,6 +131,42 @@ const AdminPortfolio = () => {
   const [selectedGiessformIds, setSelectedGiessformIds] = useState([]);
   const [loadingGiessformen, setLoadingGiessformen] = useState(false);
 
+  // SumUp hat keine Artikel-Schnittstelle: Der Export merkt sich den exportierten Stand, damit nur Änderungen importiert werden müssen.
+  const [sumupStatus, setSumupStatus] = useState(null);
+  const sumupApiBase = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+  const sumupChangeCount = sumupStatus ? sumupStatus.neu.length + sumupStatus.geaendert.length : 0;
+  const shortList = (names) => (names.length > 8 ? `${names.slice(0, 8).join(', ')} und ${names.length - 8} weitere` : names.join(', '));
+  const loadSumupStatus = async () => {
+    try {
+      const response = await fetch(`${sumupApiBase}/admin/portfolio/export/sumup-status?all=1`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      if (!response.ok) return;
+      const body = await response.json();
+      if (body?.data) setSumupStatus(body.data);
+    } catch (err) {
+      console.error('SumUp-Status konnte nicht geladen werden:', err);
+    }
+  };
+  const downloadSumupCsv = async (onlyChanges) => {
+    try {
+      const response = await fetch(`${sumupApiBase}/admin/portfolio/export/sumup-csv?all=1&images=0${onlyChanges ? '&nur=aenderungen' : ''}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      if (!response.ok) throw new Error('Export fehlgeschlagen');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `sumup_produkte_${onlyChanges ? 'aenderungen_' : ''}${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Fehler beim CSV-Export');
+    } finally {
+      loadSumupStatus();
+    }
+  };
+
   // Dialog mit dem Produkt-Feed-Link für den Meta Commerce Manager (WhatsApp Business)
   const [feedDialogOpen, setFeedDialogOpen] = useState(false);
   const [feedCopied, setFeedCopied] = useState(false);
@@ -337,6 +373,7 @@ const AdminPortfolio = () => {
       }
       const response = await portfolioAdminService.getAll();
       setPortfolioItems(response.data || []);
+      loadSumupStatus();
     } catch (err) {
       console.error('Fehler beim Laden der Portfolio Items:', err);
       setError('Fehler beim Laden der Portfolio Items');
@@ -1130,32 +1167,24 @@ const AdminPortfolio = () => {
             </Box>
             <Box sx={{ display: 'flex', gap: 1, flexDirection: { xs: 'column', sm: 'row' }, width: { xs: '100%', sm: 'auto' } }}>
               <Button
+                variant={sumupChangeCount > 0 ? 'contained' : 'outlined'}
+                color={sumupChangeCount > 0 ? 'warning' : 'primary'}
+                startIcon={<FileDownloadIcon />}
+                size={isMobile ? 'small' : 'medium'}
+                fullWidth={isMobile}
+                disabled={sumupStatus !== null && sumupChangeCount === 0}
+                onClick={() => downloadSumupCsv(true)}
+              >
+                {sumupStatus === null ? 'SumUp: Änderungen' : `SumUp: Änderungen (${sumupChangeCount})`}
+              </Button>
+              <Button
                 variant="outlined"
                 startIcon={<FileDownloadIcon />}
                 size={isMobile ? 'small' : 'medium'}
                 fullWidth={isMobile}
-                onClick={() => {
-                  const apiBase = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
-                  const token = localStorage.getItem('token');
-                  fetch(`${apiBase}/admin/portfolio/export/sumup-csv?all=1&images=0`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                  })
-                    .then(res => {
-                      if (!res.ok) throw new Error('Export fehlgeschlagen');
-                      return res.blob();
-                    })
-                    .then(blob => {
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `sumup_produkte_${new Date().toISOString().slice(0, 10)}.csv`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    })
-                    .catch(() => alert('Fehler beim CSV-Export'));
-                }}
+                onClick={() => downloadSumupCsv(false)}
               >
-                SumUp CSV
+                SumUp: alle
               </Button>
               <Button
                 variant="outlined"
@@ -1191,6 +1220,25 @@ const AdminPortfolio = () => {
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
               {error}
+            </Alert>
+          )}
+
+          {sumupStatus && (sumupChangeCount > 0 || sumupStatus.entfernt.length > 0) && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              {sumupChangeCount > 0 && (
+                <>
+                  SumUp: {sumupStatus.neu.length > 0 && `${sumupStatus.neu.length} neu (${shortList(sumupStatus.neu)})`}
+                  {sumupStatus.neu.length > 0 && sumupStatus.geaendert.length > 0 && ' · '}
+                  {sumupStatus.geaendert.length > 0 && `${sumupStatus.geaendert.length} geändert (${shortList(sumupStatus.geaendert)})`}
+                  {sumupStatus.letzterExport
+                    ? ` seit dem letzten Export am ${new Date(sumupStatus.letzterExport).toLocaleDateString('de-DE')}.`
+                    : ' – noch kein SumUp-Export gespeichert.'}
+                  {' '}„SumUp: Änderungen“ herunterladen und in SumUp unter Katalog → Artikel → Weitere Optionen → „Artikel importieren“ hochladen.
+                </>
+              )}
+              {sumupStatus.entfernt.length > 0 && (
+                <> {' '}Gelöscht und in SumUp bitte manuell entfernen: {shortList(sumupStatus.entfernt)}.</>
+              )}
             </Alert>
           )}
 

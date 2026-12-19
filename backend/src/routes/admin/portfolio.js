@@ -9,6 +9,8 @@ const ZusatzinhaltsstoffeService = require('../../services/zusatzinhaltsstoffeSe
 const { generateArticleNumber } = require('../../services/articleNumberService');
 const { normalizeDruckDetails } = require('../../services/druckDetails');
 const { normalizeDekoDetails } = require('../../services/dekoDetails');
+const SumupExportState = require('../../models/SumupExportState');
+const { buildSumupRows, diffAgainstSnapshot, toSumupCsv, snapshotOf } = require('../../services/sumupExport');
 const { cacheManager } = require('../../utils/cacheManager');
 const multer = require('multer');
 const path = require('path');
@@ -1212,81 +1214,68 @@ router.delete('/:id/image/:imageType/:imageIndex?', async (req, res) => {
   }
 });
 
+// SumUp hat keine Artikel-Schnittstelle; Produkte kommen per CSV-Import in den SumUp-Katalog.
+// Der Export merkt sich den exportierten Stand, damit beim nächsten Mal nur neue/geänderte Produkte nötig sind.
+async function loadSumupRows(req) {
+  const includeInactive = req.query.all === '1';
+  const includeImages = req.query.images === '1';
+  const products = await Portfolio.find(includeInactive ? {} : { aktiv: true })
+    .select('name preis sale kategorie article_number beschreibung gramm seife aroma aktiv bilder.hauptbildData.contentType bilder.galerie.contentType')
+    .sort({ kategorie: 1, name: 1 })
+    .lean();
+  const rows = buildSumupRows(products, { imageBaseUrl: `${req.protocol}://${req.get('host')}`, includeImages });
+  const state = await SumupExportState.findOne({ key: 'sumup' }).lean();
+  const snapshot = state?.items instanceof Map ? Object.fromEntries(state.items) : (state?.items || {});
+  return { rows, includeImages, state, snapshot };
+}
+
+const snapshotName = (signature) => {
+  try { return JSON.parse(signature)[0] || ''; } catch { return ''; }
+};
+
+// @route   GET /api/admin/portfolio/export/sumup-status
+// @desc    Anzahl neuer/geänderter Produkte seit dem letzten SumUp-Export
+// @access  Private (Admin only)
+router.get('/export/sumup-status', authenticateToken, async (req, res) => {
+  try {
+    const { rows, state, snapshot } = await loadSumupRows(req);
+    const { neu, geaendert, entfernt } = diffAgainstSnapshot(rows, snapshot);
+    res.json({
+      success: true,
+      data: {
+        letzterExport: state?.exportedAt || null,
+        neu: neu.map((row) => row.name),
+        geaendert: geaendert.map((row) => row.name),
+        entfernt: entfernt.map((id) => snapshotName(snapshot[id])).filter(Boolean)
+      }
+    });
+  } catch (error) {
+    console.error('SumUp Status Error:', error);
+    res.status(500).json({ success: false, message: 'SumUp-Status konnte nicht ermittelt werden' });
+  }
+});
+
 // @route   GET /api/admin/portfolio/export/sumup-csv
-// @desc    Alle Portfolio-Produkte als SumUp-Import-CSV exportieren
+// @desc    Portfolio-Produkte als SumUp-Import-CSV exportieren (?nur=aenderungen: nur neue/geänderte seit dem letzten Export)
 // @access  Private (Admin only)
 router.get('/export/sumup-csv', authenticateToken, async (req, res) => {
   try {
-    const includeInactive = req.query.all === '1';
-    const includeImages = req.query.images === '1';
-    const query = includeInactive ? {} : { aktiv: true };
+    const { rows, includeImages, snapshot } = await loadSumupRows(req);
+    const onlyChanges = req.query.nur === 'aenderungen';
+    const { neu, geaendert } = diffAgainstSnapshot(rows, snapshot);
+    const exportRows = onlyChanges ? [...neu, ...geaendert] : rows;
 
-    const products = await Portfolio.find(query)
-      .select('name preis kategorie article_number beschreibung gramm seife aroma aktiv bilder.hauptbildData.contentType bilder.galerie.contentType')
-      .sort({ kategorie: 1, name: 1 })
-      .lean();
+    await SumupExportState.findOneAndUpdate(
+      { key: 'sumup' },
+      { $set: { exportedAt: new Date(), items: snapshotOf(rows) } },
+      { upsert: true }
+    );
 
-    const imageBaseUrl = `${req.protocol}://${req.get('host')}`;
-
-    const sanitize = (v) => {
-      if (v === null || v === undefined) return '';
-      return String(v).replace(/\r?\n|\r/g, ' ').trim();
-    };
-
-    const csvEscape = (v) => `"${sanitize(v).replace(/"/g, '""')}"`;
-
-    const formatPrice = (v) => {
-      const n = Number(v || 0);
-      return Number.isFinite(n) && n >= 0 ? n.toFixed(2) : '0.00';
-    };
-
-    const categoryLabel = (cat) => {
-      const map = { seife: 'Seife', werkstuck: 'Werkstueck', schmuck: 'Schmuck', druck3d: '3D-Druck', deko: 'Deko-Unikat' };
-      return map[cat] || 'Allgemein';
-    };
-
-    const buildDescription = (p) => {
-      const short = sanitize(p.beschreibung?.kurz);
-      const details = [];
-      if (p.gramm) details.push(`${p.gramm}g`);
-      if (p.seife) details.push(p.seife);
-      if (p.aroma) details.push(p.aroma);
-      const base = short || sanitize(p.beschreibung?.lang);
-      if (!base && details.length === 0) return '';
-      if (!base) return details.join(' | ');
-      if (details.length === 0) return base;
-      return `${base} | ${details.join(' | ')}`;
-    };
-
-    const headers = includeImages
-      ? ['Name', 'Price', 'Tax', 'SKU', 'Barcode', 'Category', 'Description', 'Image']
-      : ['Name', 'Price', 'Tax', 'SKU', 'Barcode', 'Category', 'Description'];
-    const lines = [headers.map(csvEscape).join(',')];
-
-    for (const p of products) {
-      const sku = sanitize(p.article_number) || String(p._id);
-      const hasImage = !!p.bilder?.hauptbildData?.contentType;
-      const imageUrl = includeImages
-        ? (hasImage ? `${imageBaseUrl}/api/portfolio/${p._id}/hauptbild.jpg` : (p.bilder?.galerie?.[0]?.contentType ? `${imageBaseUrl}/api/portfolio/${p._id}/galerie/0.jpg` : ''))
-        : '';
-      lines.push([
-        p.name,
-        formatPrice(p.preis),
-        '0',
-        sku,
-        '',
-        categoryLabel(p.kategorie),
-        buildDescription(p),
-        ...(includeImages ? [imageUrl] : [])
-      ].map(csvEscape).join(','));
-    }
-
-    const csv = lines.join('\r\n') + '\r\n';
-    const filename = `sumup_produkte_${new Date().toISOString().slice(0, 10)}.csv`;
-
+    const filename = `sumup_produkte_${onlyChanges ? 'aenderungen_' : ''}${new Date().toISOString().slice(0, 10)}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send('\uFEFF' + csv); // BOM für Excel/Kompatibilität
+    res.setHeader('X-Sumup-Rows', String(exportRows.length));
+    res.send(toSumupCsv(exportRows, { includeImages }));
   } catch (error) {
     console.error('SumUp CSV Export Error:', error);
     res.status(500).json({ success: false, message: 'Fehler beim CSV-Export' });
