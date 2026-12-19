@@ -71,6 +71,8 @@ router.get('/overview', authenticateToken, requireAdmin, async (req, res) => {
     console.time('⏱️  9. getGesamtStatistiken');
     const gesamtStatistiken = await getGesamtStatistiken();
     console.timeEnd('⏱️  9. getGesamtStatistiken');
+
+    const kategorienUebersicht = await getKategorienUebersicht(portfolioItems, alleBestaende);
     
     const totalTime = performance.now() - startTime;
     console.log(`⚡ Alle Dashboard-Daten geladen in ${totalTime.toFixed(0)}ms`);
@@ -104,7 +106,8 @@ router.get('/overview', authenticateToken, requireAdmin, async (req, res) => {
           gesamt: gesamtStatistiken.portfolioGesamt,
           ohneBestand: fertigprodukteOhneBestand.length,
           aufLager: gesamtStatistiken.portfolioAufLager
-        }
+        },
+        kategorien: kategorienUebersicht
       },
       
       // Gesamtübersicht
@@ -288,6 +291,76 @@ router.get('/produkte-zur-produktion', authenticateToken, requireAdmin, async (r
 });
 
 // Hilfsfunktionen für Dashboard-Daten
+
+const KATEGORIE_LABELS = {
+  seife: 'Seifen',
+  werkstuck: 'Werkstücke',
+  druck3d: '3D-Druck',
+  deko: 'Deko-Unikate',
+  schmuck: 'Schmuck'
+};
+// Kategorien ohne Rezeptur: kein Rohstoffabzug, keine Produktionskapazitäts-Analyse
+const KATEGORIEN_OHNE_REZEPTUR = ['druck3d', 'deko', 'schmuck'];
+
+// Je Kategorie: aktive Produkte, davon auf Lager, Lagerstück und Verkäufe im laufenden Jahr.
+// Verkäufe werden wie bei den Bestsellern aus den Rechnungspositionen (Status sent/paid/pending) über den
+// Produktnamen zugeordnet – auch für inzwischen deaktivierte Produkte; Positionen ohne passendes Produkt
+// (z. B. Versand oder freie Positionen) erscheinen als „Sonstige Positionen“.
+function berechneKategorienUebersicht(aktiveProdukte, alleProdukte, bestaende, verkaeufe) {
+  const bestandMap = new Map(bestaende.filter((b) => b.artikelId).map((b) => [b.artikelId.toString(), Number(b.menge) || 0]));
+  const kategorieNachName = new Map(alleProdukte.map((p) => [String(p.name || '').toLowerCase().trim(), p.kategorie || 'seife']));
+  const zeilen = new Map();
+  const zeile = (kategorie) => {
+    if (!zeilen.has(kategorie)) {
+      zeilen.set(kategorie, {
+        kategorie,
+        label: KATEGORIE_LABELS[kategorie] || 'Sonstige Positionen',
+        produkteAktiv: 0,
+        produkteAufLager: 0,
+        bestandStueck: 0,
+        verkauftStueck: 0,
+        umsatz: 0
+      });
+    }
+    return zeilen.get(kategorie);
+  };
+  Object.keys(KATEGORIE_LABELS).forEach(zeile);
+
+  for (const produkt of aktiveProdukte) {
+    const eintrag = zeile(produkt.kategorie || 'seife');
+    const menge = bestandMap.get(produkt._id.toString()) || 0;
+    eintrag.produkteAktiv += 1;
+    if (menge > 0) eintrag.produkteAufLager += 1;
+    eintrag.bestandStueck += menge;
+  }
+
+  for (const verkauf of verkaeufe) {
+    const kategorie = kategorieNachName.get(String(verkauf._id || '').toLowerCase().trim()) || 'sonstige';
+    const eintrag = zeile(kategorie);
+    eintrag.verkauftStueck += Number(verkauf.verkaufteMenge) || 0;
+    eintrag.umsatz = Math.round((eintrag.umsatz + (Number(verkauf.verkaufsWert) || 0)) * 100) / 100;
+  }
+
+  return [...zeilen.values()].filter((z) => z.produkteAktiv > 0 || z.verkauftStueck > 0);
+}
+
+async function getKategorienUebersicht(aktiveProdukte, alleBestaende) {
+  try {
+    const yearStart = new Date(new Date().getFullYear(), 0, 1);
+    const [alleProdukte, verkaeufe] = await Promise.all([
+      Portfolio.find({}).select('name kategorie').lean(),
+      Invoice.aggregate([
+        { $match: { status: { $in: ['sent', 'paid', 'pending'] }, 'dates.invoiceDate': { $gte: yearStart } } },
+        { $unwind: '$items' },
+        { $group: { _id: '$items.productData.name', verkaufteMenge: { $sum: '$items.quantity' }, verkaufsWert: { $sum: '$items.total' } } }
+      ])
+    ]);
+    return berechneKategorienUebersicht(aktiveProdukte, alleProdukte, alleBestaende, verkaeufe);
+  } catch (error) {
+    console.error('❌ Fehler bei der Kategorien-Übersicht:', error);
+    return [];
+  }
+}
 
 // ⚡ OPTIMIERT: Synchrone Funktion nimmt bereits geladene Daten als Parameter
 function getFertigprodukteOhneBestandSync(portfolioItems, alleBestaende) {
@@ -1361,8 +1434,8 @@ async function getProduktionsKapazitaetsAnalyse() {
   const produktionsAnalyse = [];
   
   for (const produkt of portfolioProdukte) {
-    // 3D-Druck und Deko-Unikate haben keine Rohstoff-Rezeptur und fließen nicht in die Kapazitätsanalyse ein
-    if (produkt.kategorie === 'druck3d' || produkt.kategorie === 'deko') continue;
+    // 3D-Druck, Deko-Unikate und Schmuck haben keine Rohstoff-Rezeptur und fließen nicht in die Kapazitätsanalyse ein
+    if (KATEGORIEN_OHNE_REZEPTUR.includes(produkt.kategorie)) continue;
     const analyse = analysiereProduktionskapazitaet(
       produkt, 
       rohseifenMap, 
@@ -1877,4 +1950,5 @@ function erstelleProduktionsZusammenfassung(produktionsAnalyse) {
 }
 
 module.exports = router;
+module.exports.berechneKategorienUebersicht = berechneKategorienUebersicht;
 module.exports.invalidateProductionCapacityCache = invalidateProductionCapacityCache;

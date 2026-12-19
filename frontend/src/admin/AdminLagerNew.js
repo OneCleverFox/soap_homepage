@@ -128,6 +128,9 @@ const getPortfolioImageUrl = (item) => {
   return `${API_BASE}/portfolio/${item._id}/hauptbild`;
 };
 
+// Kategorien ohne Rezeptur/Rohstoffabzug: Der Bestand wird direkt gebucht.
+const DIREKT_GEBUCHTE_KATEGORIEN = ['druck3d', 'deko', 'schmuck'];
+
 const AdminLager = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -140,7 +143,7 @@ const AdminLager = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [saving, setSaving] = useState(false);
   const [showInactiveItems, setShowInactiveItems] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false, deko: false }); // Toggle für jede Kategorie
+  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false, deko: false, schmuck: false }); // Toggle für jede Kategorie
   
   // Dialog States
   const [inventurDialog, setInventurDialog] = useState(false);
@@ -201,12 +204,13 @@ const AdminLager = () => {
     });
     
     // Kategorie-Filter für Fertigprodukte (Tab 0) anwenden
-    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d || categoryFilter.deko)) {
+    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d || categoryFilter.deko || categoryFilter.schmuck)) {
       filteredData = filteredData.filter(item => (
         (categoryFilter.seifen && item.kategorie === 'seife') ||
         (categoryFilter.werkstucke && item.kategorie === 'werkstuck') ||
         (categoryFilter.druck3d && item.kategorie === 'druck3d') ||
-        (categoryFilter.deko && item.kategorie === 'deko')
+        (categoryFilter.deko && item.kategorie === 'deko') ||
+        (categoryFilter.schmuck && item.kategorie === 'schmuck')
       ));
     }
     
@@ -500,7 +504,7 @@ const AdminLager = () => {
   // Reset kategorie filter wenn Tab gewechselt wird
   useEffect(() => {
     if (activeTab !== 0) {
-      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false, deko: false });
+      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false, deko: false, schmuck: false });
     }
   }, [activeTab]);
 
@@ -748,7 +752,11 @@ const AdminLager = () => {
     
     // Bei Fertigprodukten: Rohstoff-Informationen laden
     if (backendTyp === 'fertigprodukt') {
-      if (item.kategorie === 'werkstuck') {
+      if (DIREKT_GEBUCHTE_KATEGORIEN.includes(item.kategorie)) {
+        // 3D-Druck, Deko und Schmuck: keine Seifen-Rezeptur, Bestand wird direkt gebucht
+        setRohstoffInfo(null);
+        setGiesswerkstoffInfo(null);
+      } else if (item.kategorie === 'werkstuck') {
         // Bei Werkstücken: Gießwerkstoff-Informationen laden
         loadGiesswerkstoffInfo(item._id);
         setRohstoffInfo(null);
@@ -1667,19 +1675,22 @@ const AdminLager = () => {
             'seife': 'Seife',
             'werkstuck': 'Werkstück',
             'druck3d': '3D-Druck',
-            'deko': 'Deko-Unikat'
+            'deko': 'Deko-Unikat',
+            'schmuck': 'Schmuck'
           };
           const kategorieColors = {
             'seife': 'primary',
             'werkstuck': 'secondary',
             'druck3d': 'info',
-            'deko': 'warning'
+            'deko': 'warning',
+            'schmuck': 'success'
           };
           const kategorieIcons = {
             'seife': '🧼',
             'werkstuck': '🎨',
             'druck3d': '🖨️',
-            'deko': '🪵'
+            'deko': '🪵',
+            'schmuck': '💍'
           };
           return (
             <Chip 
@@ -2202,6 +2213,20 @@ const AdminLager = () => {
                     }}
                   >
                     🪵 Deko-Unikate
+                  </Button>
+                  <Button
+                    variant={categoryFilter.schmuck ? "contained" : "outlined"}
+                    color={categoryFilter.schmuck ? "secondary" : "primary"}
+                    size="small"
+                    onClick={() => setCategoryFilter(prev => ({ ...prev, schmuck: !prev.schmuck }))}
+                    sx={{ 
+                      fontSize: isMobile ? '0.75rem' : '0.875rem',
+                      px: isMobile ? 1 : 2,
+                      py: isMobile ? 0.5 : 1,
+                      minWidth: 'auto'
+                    }}
+                  >
+                    💍 Schmuck
                   </Button>
                 </>
               )}
@@ -2795,8 +2820,15 @@ const AdminLager = () => {
                   helperText={`Geben Sie den korrekten Bestand in ${inventurForm.einheit} ein`}
                 />
 
+                {inventurForm.typ === 'fertigprodukt' && DIREKT_GEBUCHTE_KATEGORIEN.includes(inventurForm.produktDetails?.kategorie) && (
+                  <Alert severity="info" sx={{ mb: 2 }}>
+                    Für dieses Produkt gibt es keine Rohstoff-Verrechnung – der Bestand wird direkt gebucht und erscheint
+                    sofort im Shop und im WhatsApp-/Meta-Katalog.
+                  </Alert>
+                )}
+
                 {/* Rohstoff-Informationen für Fertigprodukte / Gießwerkstoff-Informationen für Werkstücke */}
-                {inventurForm.typ === 'fertigprodukt' && (
+                {inventurForm.typ === 'fertigprodukt' && !DIREKT_GEBUCHTE_KATEGORIEN.includes(inventurForm.produktDetails?.kategorie) && (
                   <Card variant="outlined" sx={{ mb: 2, backgroundColor: 'action.hover' }}>
                     <CardContent>
                       {/* Seife: Rohstoff-Informationen */}

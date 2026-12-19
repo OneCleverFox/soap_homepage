@@ -58,6 +58,16 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { dashboardAPI } from '../services/api';
 
+// Anzeige der Produktkategorien (Icons wie in Lager und Produktkatalog)
+const KATEGORIE_ANZEIGE = {
+  seife: '🧴 Seife',
+  werkstuck: '🏺 Werkstück',
+  druck3d: '🖨️ 3D-Druck',
+  deko: '🪵 Deko-Unikat',
+  schmuck: '💍 Schmuck'
+};
+const KATEGORIE_ICONS = { seife: '🧴', werkstuck: '🏺', druck3d: '🖨️', deko: '🪵', schmuck: '💍', sonstige: '🧾' };
+
 const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 // Farben für visuelle Unterscheidung
@@ -215,7 +225,8 @@ const AdminDashboard = () => {
         
         setLagerData({
           fertigprodukte: data.lager?.fertigprodukte || { gesamt: 0, aufLager: 0 },
-          rohstoffe: data.lager?.rohstoffe || { gesamtRohstoffe: 0, unterMindestbestand: 0 }
+          rohstoffe: data.lager?.rohstoffe || { gesamtRohstoffe: 0, unterMindestbestand: 0 },
+          kategorien: data.lager?.kategorien || []
         });
         setLagerLoading(false);
         
@@ -982,6 +993,65 @@ const AdminDashboard = () => {
           )}
         </Grid>
 
+        {/* Sortiment nach Kategorie */}
+        <Grid item xs={12} lg={6}>
+          {lagerLoading ? (
+            <Card sx={{ height: '100%' }}>
+              <CardContent>
+                <Typography variant="h6" sx={{ mb: 2, display: 'flex', alignItems: 'center' }}>
+                  <StoreIcon sx={{ mr: 1, color: 'secondary.main' }} />
+                  Sortiment nach Kategorie
+                </Typography>
+                <Skeleton variant="rectangular" height={200} />
+              </CardContent>
+            </Card>
+          ) : lagerData && (
+            <Fade in={true} timeout={500} style={{ transitionDelay: '400ms' }}>
+              <Card sx={{ height: '100%' }}>
+                <CardContent>
+                  <Typography variant="h6" sx={{ mb: 2, display: 'flex', alignItems: 'center' }}>
+                    <StoreIcon sx={{ mr: 1, color: 'secondary.main' }} />
+                    Sortiment nach Kategorie
+                  </Typography>
+                  {lagerData.kategorien?.length ? (
+                    <TableContainer>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Kategorie</TableCell>
+                            <TableCell align="right">Aktiv</TableCell>
+                            <TableCell align="right">Auf Lager</TableCell>
+                            <TableCell align="right">Stück</TableCell>
+                            <TableCell align="right">Verkauft {new Date().getFullYear()}</TableCell>
+                            <TableCell align="right">Umsatz</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {lagerData.kategorien.map((zeile) => (
+                            <TableRow key={zeile.kategorie}>
+                              <TableCell>{KATEGORIE_ICONS[zeile.kategorie] || ''} {zeile.label}</TableCell>
+                              <TableCell align="right">{zeile.produkteAktiv}</TableCell>
+                              <TableCell align="right">{zeile.produkteAufLager}</TableCell>
+                              <TableCell align="right">{zeile.bestandStueck}</TableCell>
+                              <TableCell align="right">{zeile.verkauftStueck}</TableCell>
+                              <TableCell align="right">{formatCurrency(zeile.umsatz)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">Noch keine Produkte vorhanden.</Typography>
+                  )}
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                    Verkäufe aus Rechnungen des laufenden Jahres (wie bei den meistverkauften Produkten), auch für inzwischen deaktivierte Produkte.
+                  </Typography>
+                </CardContent>
+              </Card>
+            </Fade>
+          )}
+        </Grid>
+
         {/* Produktionskapazität */}
         <Grid item xs={12}>
           <Card>
@@ -1508,9 +1578,13 @@ const AdminDashboard = () => {
                                   (product.produktName || product.portfolio?.name || 'Unbekannt')
                                 }
                               </Typography>
-                              {product.portfolio?.seife && (
+                              {product.portfolio?.seife ? (
                                 <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem', display: 'block', mt: 0.5 }}>
                                   {product.portfolio.seife} • {product.portfolio.aroma}
+                                </Typography>
+                              ) : KATEGORIE_ANZEIGE[product.kategorie] && (
+                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem', display: 'block', mt: 0.5 }}>
+                                  {KATEGORIE_ANZEIGE[product.kategorie]}
                                 </Typography>
                               )}
                             </Box>
@@ -1587,9 +1661,13 @@ const AdminDashboard = () => {
                               <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
                                 {product.produktName || product.portfolio?.name || 'Unbekannt'}
                               </Typography>
-                              {product.portfolio?.seife && (
+                              {product.portfolio?.seife ? (
                                 <Typography variant="caption" color="text.secondary">
                                   {product.portfolio.seife} • {product.portfolio.aroma}
+                                </Typography>
+                              ) : KATEGORIE_ANZEIGE[product.kategorie] && (
+                                <Typography variant="caption" color="text.secondary">
+                                  {KATEGORIE_ANZEIGE[product.kategorie]}
                                 </Typography>
                               )}
                             </TableCell>
