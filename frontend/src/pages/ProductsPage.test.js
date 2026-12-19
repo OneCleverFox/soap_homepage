@@ -36,7 +36,9 @@ beforeEach(() => {
   portfolioAPI.getWithPrices.mockResolvedValue({ data: { data: [
     product({ _id: 'a', name: 'Lavendel Seife', kategorie: 'seife', seife: 'Olive', aroma: 'Lavendel' }),
     product({ _id: 'b', name: 'Drachen-Figur', kategorie: 'druck3d', preis: 14.9, verkaufspreis: 14.9, basispreis: 14.9,
-      druckDetails: { material: 'PLA', farbe: 'Schwarz' } })
+      druckDetails: { material: 'PLA', farbe: 'Schwarz' } }),
+    product({ _id: 'c', name: 'Holzstern', kategorie: 'deko', preis: 24.9, verkaufspreis: 24.9, basispreis: 24.9,
+      dekoDetails: { material: 'Holz', mitBeleuchtung: true } })
   ] } });
 });
 
@@ -60,7 +62,7 @@ test('Alle Produkte enthalten 3D-Drucke, aber keine Seifen mehr', async () => {
   try {
     expect(page.container.textContent).toContain('Drachen-Figur');
     expect(page.container.textContent).not.toContain('Lavendel Seife');
-    expect(page.container.textContent).toContain('1 Produkte verfügbar');
+    expect(page.container.textContent).toContain('2 Produkte verfügbar');
     expect(page.container.textContent).toContain('Individuelle Objekte aus dem 3D-Drucker');
     expect(page.container.textContent).not.toMatch(/Seife|Kosmetik/);
   } finally {
@@ -73,6 +75,19 @@ test('Ein alter Seifen-Filter in der URL zeigt keine Seifen an', async () => {
   try {
     expect(page.container.textContent).not.toContain('Lavendel Seife');
     expect(page.container.textContent).toContain('Drachen-Figur');
+  } finally {
+    await page.unmount();
+  }
+});
+
+test('Die Kategorie Deko-Unikate zeigt nur Deko-Unikate mit Lichterketten-Hinweis', async () => {
+  const page = await renderPage('/produkte?kategorie=deko');
+  try {
+    expect(page.container.querySelector('h1').textContent).toBe('Deko-Unikate');
+    expect(page.container.textContent).toContain('Holzstern');
+    expect(page.container.textContent).not.toContain('Drachen-Figur');
+    expect(page.container.textContent).toContain('Holz · mit Lichterkette');
+    expect(page.container.textContent).toContain('1 Deko-Unikate verfügbar');
   } finally {
     await page.unmount();
   }

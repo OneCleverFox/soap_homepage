@@ -70,6 +70,13 @@ export const metaFeedUrl = (apiBase = process.env.REACT_APP_API_URL || '/api', o
 };
 import {
   DRUCK3D,
+  DEKO,
+  FIXED_PRICE_CATEGORIES,
+  emptyDekoDetails,
+  dekoDetailsToForm,
+  dekoDetailsSummary,
+  dekoGpsrDefaults,
+  applyDekoBeleuchtung,
   DRUCK_MATERIALS,
   DRUCK_MATERIAL_PROFILES,
   emptyDruckDetails,
@@ -164,6 +171,12 @@ const AdminPortfolio = () => {
       { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
       { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
     ],
+    deko: [
+      { key: 'gpsr_konformitaetsblatt', label: 'GPSR – Produktsicherheits- & Konformitaetsblatt', required: true },
+      { key: 'gpsr_risikoanalyse_art9', label: 'GPSR – Interne Risikoanalyse (Art. 9)', required: true },
+      { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
+      { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
+    ],
     kosmetik: [
       { key: 'pif_kosmetik', label: 'PIF – Nachweis der Produktinformationen (Kosmetik)', required: true },
       { key: 'cpsr_kosmetik', label: 'CPSR – Kosmetik-Sicherheitsbericht', required: true },
@@ -184,7 +197,8 @@ const AdminPortfolio = () => {
     { id: 'seife', label: 'Seifen', icon: LocalShipping },
     { id: 'werkstuck', label: 'Werkstücke', icon: ShoppingCart },
     { id: 'schmuck', label: 'Schmuck', icon: Category },
-    { id: DRUCK3D, label: '3D-Druck', icon: Category }
+    { id: DRUCK3D, label: '3D-Druck', icon: Category },
+    { id: DEKO, label: 'Deko-Unikate', icon: Category }
   ];
 
   // Initialwerte für Formular
@@ -232,6 +246,7 @@ const AdminPortfolio = () => {
       steinbesatz: ''
     },
     druckDetails: emptyDruckDetails(),
+    dekoDetails: emptyDekoDetails(),
     gpsr: {
       verwendungszweck: '',
       warnhinweise: '',
@@ -390,6 +405,11 @@ const AdminPortfolio = () => {
       setFormData(prev => applyNichtFuerKinder(prev, type === 'checkbox' ? checked : value === true));
       return;
     }
+    // Deko-Unikate: Lichterkette an/aus ergänzt bzw. entfernt die Batterie-Warnhinweise
+    if (name === 'dekoDetails.mitBeleuchtung') {
+      setFormData(prev => applyDekoBeleuchtung(prev, type === 'checkbox' ? checked : value === true));
+      return;
+    }
     // Spezielle Behandlung für Zahlenfelder um NaN zu vermeiden
     let processedValue = type === 'checkbox' ? checked : value;
     if (name === 'reihenfolge' && value !== '') {
@@ -484,7 +504,11 @@ const AdminPortfolio = () => {
           kategorie: processedValue,
           gpsr: {
             ...prev.gpsr,
-            ...(processedValue === DRUCK3D ? druckGpsrDefaults(prev.gpsr, prev.druckDetails) : (defaults || {})),
+            ...(processedValue === DRUCK3D
+              ? druckGpsrDefaults(prev.gpsr, prev.druckDetails)
+              : processedValue === DEKO
+                ? dekoGpsrDefaults(prev.gpsr, prev.dekoDetails)
+                : (defaults || {})),
           },
         }));
         return;
@@ -648,6 +672,7 @@ const AdminPortfolio = () => {
         steinbesatz: item.schmuckDetails?.steinbesatz || ''
       },
       druckDetails: druckDetailsToForm(item.druckDetails),
+      dekoDetails: dekoDetailsToForm(item.dekoDetails),
       gpsr: {
         verwendungszweck: item.gpsr?.verwendungszweck || '',
         warnhinweise: item.gpsr?.warnhinweise || '',
@@ -673,8 +698,8 @@ const AdminPortfolio = () => {
         submitData.rohseifenKonfiguration.verwendeZweiRohseifen = true;
       }
       
-      if (formData.kategorie === DRUCK3D && !(Number(String(submitData.preis).replace(',', '.')) > 0)) {
-        setError('Bitte für das 3D-Druck-Produkt einen Verkaufspreis größer 0 angeben.');
+      if (FIXED_PRICE_CATEGORIES.includes(formData.kategorie) && !(Number(String(submitData.preis).replace(',', '.')) > 0)) {
+        setError(`Bitte für das ${formData.kategorie === DEKO ? 'Deko-Unikat' : '3D-Druck-Produkt'} einen Verkaufspreis größer 0 angeben.`);
         return;
       }
 
@@ -702,8 +727,8 @@ const AdminPortfolio = () => {
         endsAt: !!submitData.sale?.isOnSale && submitData.sale?.endsAt ? submitData.sale.endsAt : null
       };
       
-      if (['werkstuck', 'schmuck', DRUCK3D].includes(formData.kategorie)) {
-        // Für Werkstücke, Schmuck und 3D-Druck: Setze Seifenfelder auf leere Strings
+      if (['werkstuck', 'schmuck', DRUCK3D, DEKO].includes(formData.kategorie)) {
+        // Für Werkstücke, Schmuck, 3D-Druck und Deko-Unikate: Setze Seifenfelder auf leere Strings
         submitData.seife = '';
         submitData.aroma = '';
         submitData.seifenform = '';
@@ -1258,7 +1283,7 @@ const AdminPortfolio = () => {
                     {/* Category Badge */}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
                       <Chip 
-                        label={item.kategorie === DRUCK3D ? '3D-Druck' : (item.kategorie || 'Unbekannt')} 
+                        label={item.kategorie === DRUCK3D ? '3D-Druck' : item.kategorie === DEKO ? 'Deko-Unikat' : (item.kategorie || 'Unbekannt')} 
                         size="small"
                         color={item.kategorie === 'seife' ? 'primary' : 'secondary'}
                       />
@@ -1313,6 +1338,14 @@ const AdminPortfolio = () => {
                           {item.gramm}g<br/>
                           {item.abmessungen && (
                             <>Abmessungen: {item.abmessungen.laenge}x{item.abmessungen.breite}x{item.abmessungen.hoehe}cm</>
+                          )}
+                        </>
+                      )}
+                      {item.kategorie === DEKO && (
+                        <>
+                          {[dekoDetailsSummary(item.dekoDetails), item.gramm ? `${item.gramm}g` : ''].filter(Boolean).join(' • ')}
+                          {item.abmessungen && (item.abmessungen.laenge > 0 || item.abmessungen.breite > 0 || item.abmessungen.hoehe > 0) && (
+                            <><br/>Abmessungen: {item.abmessungen.laenge}x{item.abmessungen.breite}x{item.abmessungen.hoehe}cm</>
                           )}
                         </>
                       )}
@@ -1505,6 +1538,7 @@ const AdminPortfolio = () => {
                   <MenuItem value="werkstuck">Werkstück (Gips/Deko)</MenuItem>
                   <MenuItem value="schmuck">Schmuck</MenuItem>
                   <MenuItem value={DRUCK3D}>3D-Druck</MenuItem>
+                  <MenuItem value={DEKO}>Deko-Unikat (z. B. Holz, Lichterkette)</MenuItem>
                 </Select>
                 <FormHelperText>
                   Wählen Sie zuerst die Produktkategorie. Je nach Auswahl werden unterschiedliche Felder angezeigt.
@@ -1543,7 +1577,7 @@ const AdminPortfolio = () => {
                     onChange={handleInputChange}
                     required
                     inputProps={{ min: 1 }}
-                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : 'Gewicht in Gramm'}
+                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Gewicht des fertigen Stücks in Gramm (für den Versand)' : 'Gewicht in Gramm'}
                   />
                 </Grid>
 
@@ -1565,8 +1599,8 @@ const AdminPortfolio = () => {
                     helperText={
                       formData.kategorie === 'werkstuck' 
                         ? "Wird automatisch in der Warenberechnung ermittelt"
-                        : formData.kategorie === DRUCK3D
-                          ? "Fester Verkaufspreis – keine Preisberechnung nötig"
+                        : FIXED_PRICE_CATEGORIES.includes(formData.kategorie)
+                          ? "Fester Endpreis für Kunden – keine Preisberechnung nötig"
                           : "Verkaufspreis"
                     }
                   />
@@ -2107,6 +2141,116 @@ const AdminPortfolio = () => {
               </>
             )}
 
+            {/* Deko-Unikat-spezifische Felder */}
+            {formData.kategorie === DEKO && (
+              <>
+                <Grid item xs={12}>
+                  <Typography variant="h6" sx={{ mt: 2, mb: 1, fontWeight: 'bold' }}>
+                    Deko-Details
+                  </Typography>
+                </Grid>
+
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Material"
+                    name="dekoDetails.material"
+                    value={formData.dekoDetails?.material || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 100 }}
+                    helperText="z. B. Holz (Kiefer), Treibholz, Holz & Glas"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Farbe / Oberfläche"
+                    name="dekoDetails.farbe"
+                    value={formData.dekoDetails?.farbe || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 100 }}
+                    helperText="z. B. Natur, weiß lasiert, geölt"
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={formData.dekoDetails?.mitBeleuchtung === true}
+                        onChange={handleInputChange}
+                        name="dekoDetails.mitBeleuchtung"
+                      />
+                    }
+                    label="Mit batteriebetriebener Lichterkette (ergänzt die Batterie-Sicherheitshinweise)"
+                  />
+                </Grid>
+
+                {formData.dekoDetails?.mitBeleuchtung && (
+                  <>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        fullWidth
+                        label="Beleuchtung"
+                        name="dekoDetails.beleuchtung"
+                        value={formData.dekoDetails?.beleuchtung || ''}
+                        onChange={handleInputChange}
+                        inputProps={{ maxLength: 200 }}
+                        helperText="z. B. LED-Lichterkette, 20 LEDs, warmweiß, mit Timer"
+                      />
+                    </Grid>
+
+                    <Grid item xs={12} sm={3}>
+                      <TextField
+                        fullWidth
+                        label="Batterietyp"
+                        name="dekoDetails.batterietyp"
+                        value={formData.dekoDetails?.batterietyp || ''}
+                        onChange={handleInputChange}
+                        inputProps={{ maxLength: 100 }}
+                        helperText="z. B. 2 × AA, CR2032"
+                      />
+                    </Grid>
+
+                    <Grid item xs={12} sm={3}>
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            checked={formData.dekoDetails?.batterienEnthalten === true}
+                            onChange={handleInputChange}
+                            name="dekoDetails.batterienEnthalten"
+                          />
+                        }
+                        label="Batterien enthalten"
+                        sx={{ mt: 1 }}
+                      />
+                    </Grid>
+                  </>
+                )}
+
+                <Grid item xs={12}>
+                  <Typography variant="subtitle1" sx={{ mt: 1, mb: 1 }}>
+                    Abmessungen
+                  </Typography>
+                </Grid>
+
+                {['laenge', 'breite', 'hoehe'].map((key) => (
+                  <Grid item xs={12} sm={4} key={key}>
+                    <TextField
+                      fullWidth
+                      label={`${{ laenge: 'Länge', breite: 'Breite', hoehe: 'Höhe' }[key]} (cm)`}
+                      name={`abmessungen.${key}`}
+                      type="number"
+                      value={formData.abmessungen?.[key] || ''}
+                      onChange={handleInputChange}
+                      inputProps={{ min: 0, step: 0.1 }}
+                    />
+                  </Grid>
+                ))}
+              </>
+            )}
+
             {/* Gemeinsame Felder für alle Kategorien */}
             {formData.kategorie && (
               <>
@@ -2345,6 +2489,8 @@ const AdminPortfolio = () => {
                         ? 'z. B. Modeschmuck für Erwachsene, dekoratives Tragen am Körper'
                         : formData.kategorie === DRUCK3D
                         ? 'z. B. Dekorations- bzw. Gebrauchsgegenstand aus dem 3D-Druck für Erwachsene'
+                        : formData.kategorie === DEKO
+                        ? 'z. B. Handgefertigter Dekorationsartikel für den Innenbereich'
                         : 'z. B. Dekorationsartikel für Erwachsene'
                     }
                   />
@@ -2396,6 +2542,8 @@ const AdminPortfolio = () => {
                         ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht für Kinder unter 14 Jahren. Bei Hautreaktionen sofort ablegen.'
                         : formData.kategorie === DRUCK3D
                         ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht für Lebensmittelkontakt. Nicht hohen Temperaturen aussetzen.'
+                        : formData.kategorie === DEKO
+                        ? 'Wird je nach Lichterkette automatisch ergänzt (Batterie-Hinweise); eigene Zeilen bleiben erhalten.'
                         : 'z. B. Nur zur äußerlichen Anwendung. Bei Kontakt mit Augen sofort mit Wasser spülen. Außerhalb der Reichweite von Kindern aufbewahren.'
                     }
                   />

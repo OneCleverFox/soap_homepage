@@ -137,6 +137,47 @@ test('Die Option "Nicht für Kinder geeignet" lässt sich abwählen und entfernt
   }
 });
 
+test('Neues Deko-Unikat mit festem Endpreis; die Lichterkette ergänzt Batterieangaben und -hinweise', async () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    expect(container.textContent).toContain('Deko-Unikate');
+    await act(async () => { Simulate.click(button('Neues Produkt')); });
+    await choose(0, 'Deko-Unikat (z. B. Holz, Lichterkette)');
+    expect(document.body.textContent).toContain('Deko-Details');
+    expect(document.body.textContent).toContain('Fester Endpreis für Kunden');
+    expect(field('Preis (€)').disabled).toBe(false);
+    expect(document.querySelector('input[name="dekoDetails.batterietyp"]')).toBeNull();
+    expect(field('Sicherheits- und Warnhinweise').value).toContain('Von offenem Feuer');
+    expect(field('Sicherheits- und Warnhinweise').value).not.toContain('Batterien');
+
+    await act(async () => { Simulate.click(button('Erstellen')); });
+    expect(portfolioAdminService.create).not.toHaveBeenCalled();
+
+    const lichterkette = () => document.querySelector('input[name="dekoDetails.mitBeleuchtung"]');
+    await act(async () => { Simulate.change(lichterkette(), { target: { name: 'dekoDetails.mitBeleuchtung', type: 'checkbox', checked: true } }); });
+    expect(field('Sicherheits- und Warnhinweise').value).toContain('Batterien außerhalb der Reichweite von Kindern');
+
+    await change('Produktname', 'Holzstern mit Licht');
+    await change('Gewicht (g)', '250');
+    await change('Preis (€)', '24.9');
+    await change('Material', 'Holz (Kiefer)');
+    await change('Batterietyp', '2 × AA');
+    await act(async () => { Simulate.click(button('Erstellen')); });
+
+    expect(portfolioAdminService.create).toHaveBeenCalledTimes(1);
+    const payload = portfolioAdminService.create.mock.calls[0][0];
+    expect(payload).toEqual(expect.objectContaining({ kategorie: 'deko', preis: '24.9', seife: '', aroma: '' }));
+    expect(payload.dekoDetails).toEqual(expect.objectContaining({ material: 'Holz (Kiefer)', mitBeleuchtung: true, batterietyp: '2 × AA', batterienEnthalten: false }));
+    expect(payload.gpsr.verwendungszweck).toBe('Handgefertigter Dekorationsartikel für den Innenbereich.');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
 test('Der Katalog-Dialog zeigt den absoluten Feed-Link für Produktion und lokale Entwicklung', async () => {
   expect(metaFeedUrl('https://api.example/api/', 'http://localhost:3000')).toBe('https://api.example/api/feeds/meta-katalog.csv');
   expect(metaFeedUrl('/api', 'http://localhost:3000')).toBe('http://localhost:3000/api/feeds/meta-katalog.csv');

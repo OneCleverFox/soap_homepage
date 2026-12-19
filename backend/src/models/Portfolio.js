@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 // Kategorien ohne Seifen-Rezeptur: Seife, Aroma, Seifenform und Verpackung sind dort nicht erforderlich
-const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d'];
+const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d', 'deko'];
 
 const portfolioSchema = new mongoose.Schema({
   name: {
@@ -75,7 +75,7 @@ const portfolioSchema = new mongoose.Schema({
   kategorie: {
     type: String,
     required: true,
-    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d'],
+    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko'],
     default: 'seife'
     // Index wird unten per portfolioSchema.index() definiert
   },
@@ -408,6 +408,45 @@ const portfolioSchema = new mongoose.Schema({
     nichtFuerKinder: {
       type: Boolean,
       default: true
+    }
+  },
+
+  // ── Deko-Unikate (z. B. aus Holz, optional mit batteriebetriebener Lichterkette) ──
+  // Gewicht, Abmessungen und der feste Verkaufspreis (preis) nutzen die gemeinsamen Felder.
+  dekoDetails: {
+    material: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 100
+    },
+    farbe: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 100
+    },
+    mitBeleuchtung: {
+      type: Boolean,
+      default: false
+    },
+    // z. B. "LED-Lichterkette, 20 LEDs, warmweiß"
+    beleuchtung: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 200
+    },
+    // z. B. "2 × AA (Mignon)" oder "CR2032 Knopfzelle"
+    batterietyp: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 100
+    },
+    batterienEnthalten: {
+      type: Boolean,
+      default: false
     }
   },
 

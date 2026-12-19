@@ -8,6 +8,7 @@ const { authenticateToken } = require('../../middleware/auth');
 const ZusatzinhaltsstoffeService = require('../../services/zusatzinhaltsstoffeService');
 const { generateArticleNumber } = require('../../services/articleNumberService');
 const { normalizeDruckDetails } = require('../../services/druckDetails');
+const { normalizeDekoDetails } = require('../../services/dekoDetails');
 const { cacheManager } = require('../../utils/cacheManager');
 const multer = require('multer');
 const path = require('path');
@@ -109,6 +110,7 @@ router.get('/', async (req, res) => {
         giesszusatzstoffe: 1,
         schmuckDetails: 1,
         druckDetails: 1,
+        dekoDetails: 1,
         gpsr: 1,
         kategorie: 1,
         giessform: 1,
@@ -200,16 +202,17 @@ router.get('/', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-price-list', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'serviceleistungen', 'kerzenzubehoer']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
       schmuck: 'Schmuck',
       druck3d: '3D-Druck',
+      deko: 'Deko-Unikate',
       serviceleistungen: 'Service & Leistungen',
       kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'serviceleistungen', 'kerzenzubehoer'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -421,16 +424,17 @@ router.post('/export-price-list', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-margin-report', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'serviceleistungen', 'kerzenzubehoer']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
       schmuck: 'Schmuck',
       druck3d: '3D-Druck',
+      deko: 'Deko-Unikate',
       serviceleistungen: 'Service & Leistungen',
       kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'serviceleistungen', 'kerzenzubehoer'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -654,6 +658,7 @@ router.post('/', async (req, res) => {
       abmessungen,
       schmuckDetails,
       druckDetails,
+      dekoDetails,
       gpsr
     } = req.body;
 
@@ -721,6 +726,7 @@ router.post('/', async (req, res) => {
         steinbesatz: ''
       },
       druckDetails: normalizeDruckDetails(druckDetails),
+      dekoDetails: normalizeDekoDetails(dekoDetails),
       gpsr: gpsr || {
         verwendungszweck: '',
         warnhinweise: '',
@@ -885,6 +891,11 @@ router.put('/:id', async (req, res) => {
     // 3D-Druck-Details separat handhaben
     if (updateData.druckDetails) {
       product.druckDetails = normalizeDruckDetails(updateData.druckDetails);
+    }
+
+    // Deko-Details separat handhaben
+    if (updateData.dekoDetails) {
+      product.dekoDetails = normalizeDekoDetails(updateData.dekoDetails);
     }
 
     // GPSR-Felder separat handhaben
@@ -1230,7 +1241,7 @@ router.get('/export/sumup-csv', authenticateToken, async (req, res) => {
     };
 
     const categoryLabel = (cat) => {
-      const map = { seife: 'Seife', werkstuck: 'Werkstueck', schmuck: 'Schmuck', druck3d: '3D-Druck' };
+      const map = { seife: 'Seife', werkstuck: 'Werkstueck', schmuck: 'Schmuck', druck3d: '3D-Druck', deko: 'Deko-Unikat' };
       return map[cat] || 'Allgemein';
     };
 

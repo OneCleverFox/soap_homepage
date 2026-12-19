@@ -1,4 +1,7 @@
 import {
+  DEKO_BELEUCHTUNG_HINWEISE,
+  applyDekoBeleuchtung,
+  dekoDetailsRows,
   DRUCK3D,
   DRUCK_MATERIAL_PROFILES,
   KINDER_HINWEISE,
@@ -85,4 +88,27 @@ test('Abmessungen und Formularwerte behandeln fehlende Angaben', () => {
     material: 'ABS', farbe: '', schichthoehe: '', nachbearbeitung: '', temperaturbestaendigkeit: '90', nichtFuerKinder: false
   });
   expect(emptyDruckDetails()).toEqual(druckDetailsToForm(undefined));
+});
+
+test('Lichterkette aus entfernt Batterieangaben und -hinweise, eigene Hinweise bleiben erhalten', () => {
+  const form = {
+    dekoDetails: { material: 'Holz', mitBeleuchtung: true, beleuchtung: 'LED warmweiß', batterietyp: '2 × AA', batterienEnthalten: true },
+    gpsr: { warnhinweise: ['Eigener Hinweis', ...DEKO_BELEUCHTUNG_HINWEISE].join('\n') }
+  };
+  const ohne = applyDekoBeleuchtung(form, false);
+  expect(ohne.dekoDetails).toEqual({ material: 'Holz', mitBeleuchtung: false, beleuchtung: '', batterietyp: '', batterienEnthalten: false });
+  expect(ohne.gpsr.warnhinweise).toContain('Eigener Hinweis');
+  expect(ohne.gpsr.warnhinweise).not.toContain('Batterien');
+  expect(applyDekoBeleuchtung(ohne, true).gpsr.warnhinweise).toContain(DEKO_BELEUCHTUNG_HINWEISE[0]);
+});
+
+test('Die Detailseite zeigt Lichterkette und Batterien nur bei Deko-Unikaten mit Beleuchtung', () => {
+  expect(dekoDetailsRows({ material: 'Holz', mitBeleuchtung: true, batterietyp: '2 × AA', batterienEnthalten: false }, { laenge: 20, breite: 5, hoehe: 30 }))
+    .toEqual([
+      { label: 'Material', value: 'Holz' },
+      { label: 'Abmessungen (L x B x H)', value: '20 x 5 x 30 cm' },
+      { label: 'Beleuchtung', value: 'Batteriebetriebene Lichterkette' },
+      { label: 'Batterien', value: '2 × AA – nicht im Lieferumfang enthalten' }
+    ]);
+  expect(dekoDetailsRows({ material: 'Holz', mitBeleuchtung: false, batterietyp: 'AA' }).map((row) => row.label)).toEqual(['Material']);
 });

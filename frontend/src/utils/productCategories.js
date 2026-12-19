@@ -1,11 +1,16 @@
 export const DRUCK3D = 'druck3d';
+export const DEKO = 'deko';
 
 export const PRODUCT_CATEGORY_LABELS = {
   seife: 'Seife',
   werkstuck: 'Werkstück',
   schmuck: 'Schmuck',
-  [DRUCK3D]: '3D-Druck'
+  [DRUCK3D]: '3D-Druck',
+  [DEKO]: 'Deko-Unikat'
 };
+
+// Kategorien mit fest eingegebenem Endpreis (keine Rezeptur-/Warenberechnung)
+export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO];
 
 // Richtwerte je Druckmaterial. Die Temperatur gilt als grobe Orientierung und lässt sich im Formular anpassen;
 // maßgeblich ist das Datenblatt des verwendeten Filaments/Harzes.
@@ -174,5 +179,91 @@ export const applyNichtFuerKinder = (form, nichtFuerKinder) => ({
     ...form.gpsr,
     zielgruppe: nichtFuerKinder ? KINDER_ZIELGRUPPE : (form.gpsr?.zielgruppe === KINDER_ZIELGRUPPE ? '' : form.gpsr?.zielgruppe),
     warnhinweise: composeWarnhinweise(form.gpsr?.warnhinweise, { material: form.druckDetails?.material, nichtFuerKinder })
+  }
+});
+
+// ── Deko-Unikate (z. B. aus Holz, optional mit batteriebetriebener Lichterkette) ──────────────
+
+export const DEKO_VERWENDUNGSZWECK = 'Handgefertigter Dekorationsartikel für den Innenbereich.';
+export const DEKO_ALLGEMEINE_HINWEISE = [
+  'Nur zur dekorativen Verwendung im Innenbereich bestimmt.',
+  'Von offenem Feuer und Hitzequellen fernhalten.'
+];
+export const DEKO_BELEUCHTUNG_HINWEISE = [
+  'Batterien außerhalb der Reichweite von Kindern aufbewahren – das Verschlucken von Batterien kann zu schweren Verletzungen führen.',
+  'Nur den angegebenen Batterietyp verwenden und beim Einlegen auf die richtige Polung achten.',
+  'Lichterkette bei Nichtgebrauch ausschalten und bei längerer Nichtbenutzung die Batterien entnehmen.',
+  'Verbrauchte Batterien nicht in den Hausmüll geben, sondern an einer Sammelstelle abgeben.'
+];
+
+export const emptyDekoDetails = () => ({
+  material: '',
+  farbe: '',
+  mitBeleuchtung: false,
+  beleuchtung: '',
+  batterietyp: '',
+  batterienEnthalten: false
+});
+
+export const dekoDetailsToForm = (details) => ({
+  material: details?.material || '',
+  farbe: details?.farbe || '',
+  mitBeleuchtung: details?.mitBeleuchtung === true,
+  beleuchtung: details?.beleuchtung || '',
+  batterietyp: details?.batterietyp || '',
+  batterienEnthalten: details?.batterienEnthalten === true
+});
+
+// Kurzform für Produktkarten, z. B. "Holz · Natur · mit Lichterkette".
+export const dekoDetailsSummary = (details) => [
+  details?.material,
+  details?.farbe,
+  details?.mitBeleuchtung ? 'mit Lichterkette' : ''
+].filter(Boolean).join(' · ');
+
+// Zeilen für die Detailseite; nur ausgefüllte Angaben werden angezeigt.
+export const dekoDetailsRows = (details, abmessungen) => {
+  const licht = details?.mitBeleuchtung === true;
+  return [
+    { label: 'Material', value: details?.material },
+    { label: 'Farbe', value: details?.farbe },
+    { label: 'Abmessungen (L x B x H)', value: formatAbmessungen(abmessungen) },
+    { label: 'Beleuchtung', value: licht ? (details?.beleuchtung || 'Batteriebetriebene Lichterkette') : '' },
+    { label: 'Batterien', value: licht && details?.batterietyp
+      ? `${details.batterietyp} – ${details?.batterienEnthalten ? 'im Lieferumfang enthalten' : 'nicht im Lieferumfang enthalten'}`
+      : '' }
+  ].filter((row) => row.value);
+};
+
+// Setzt die automatisch verwalteten Deko-Warnhinweise neu zusammen; selbst geschriebene Zeilen bleiben erhalten.
+export const composeDekoWarnhinweise = (current, { mitBeleuchtung }) => {
+  const managed = new Set([...KINDER_HINWEISE, ...DEKO_ALLGEMEINE_HINWEISE, ...DEKO_BELEUCHTUNG_HINWEISE]);
+  const custom = String(current || '').split('\n').map((line) => line.trim()).filter((line) => line && !managed.has(line));
+  return [
+    ...KINDER_HINWEISE,
+    ...DEKO_ALLGEMEINE_HINWEISE,
+    ...(mitBeleuchtung ? DEKO_BELEUCHTUNG_HINWEISE : []),
+    ...custom
+  ].join('\n');
+};
+
+// GPSR-Vorbelegung beim Wechsel zur Kategorie Deko-Unikate.
+export const dekoGpsrDefaults = (gpsr, details) => ({
+  verwendungszweck: DEKO_VERWENDUNGSZWECK,
+  zielgruppe: KINDER_ZIELGRUPPE,
+  warnhinweise: composeDekoWarnhinweise(gpsr?.warnhinweise, { mitBeleuchtung: details?.mitBeleuchtung === true })
+});
+
+// Schalter "Mit Lichterkette": ergänzt bzw. entfernt die Batterie-Warnhinweise; ohne Licht entfallen die Batterieangaben.
+export const applyDekoBeleuchtung = (form, mitBeleuchtung) => ({
+  ...form,
+  dekoDetails: {
+    ...form.dekoDetails,
+    mitBeleuchtung,
+    ...(mitBeleuchtung ? {} : { beleuchtung: '', batterietyp: '', batterienEnthalten: false })
+  },
+  gpsr: {
+    ...form.gpsr,
+    warnhinweise: composeDekoWarnhinweise(form.gpsr?.warnhinweise, { mitBeleuchtung })
   }
 });

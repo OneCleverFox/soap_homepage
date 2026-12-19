@@ -1361,8 +1361,8 @@ async function getProduktionsKapazitaetsAnalyse() {
   const produktionsAnalyse = [];
   
   for (const produkt of portfolioProdukte) {
-    // 3D-Druck-Produkte haben keine Rohstoff-Rezeptur und fließen nicht in die Kapazitätsanalyse ein
-    if (produkt.kategorie === 'druck3d') continue;
+    // 3D-Druck und Deko-Unikate haben keine Rohstoff-Rezeptur und fließen nicht in die Kapazitätsanalyse ein
+    if (produkt.kategorie === 'druck3d' || produkt.kategorie === 'deko') continue;
     const analyse = analysiereProduktionskapazitaet(
       produkt, 
       rohseifenMap, 

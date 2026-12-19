@@ -54,7 +54,7 @@ const cartItemSchema = new mongoose.Schema({
   // Werkstück-spezifische Felder
   kategorie: {
     type: String,
-    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d'],
+    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko'],
     default: 'seife'
   },
   giesswerkstoff: {

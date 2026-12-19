@@ -4,7 +4,8 @@ const CATEGORY_LABELS = {
   seife: 'Seife',
   werkstuck: 'Werkstück',
   schmuck: 'Schmuck',
-  druck3d: '3D-Druck'
+  druck3d: '3D-Druck',
+  deko: 'Deko-Unikat'
 };
 
 // Spaltenreihenfolge des Meta-Katalog-Feeds (Commerce Manager / WhatsApp Business)

@@ -140,7 +140,7 @@ const AdminLager = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [saving, setSaving] = useState(false);
   const [showInactiveItems, setShowInactiveItems] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false }); // Toggle für jede Kategorie
+  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false, deko: false }); // Toggle für jede Kategorie
   
   // Dialog States
   const [inventurDialog, setInventurDialog] = useState(false);
@@ -201,11 +201,12 @@ const AdminLager = () => {
     });
     
     // Kategorie-Filter für Fertigprodukte (Tab 0) anwenden
-    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d)) {
+    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d || categoryFilter.deko)) {
       filteredData = filteredData.filter(item => (
         (categoryFilter.seifen && item.kategorie === 'seife') ||
         (categoryFilter.werkstucke && item.kategorie === 'werkstuck') ||
-        (categoryFilter.druck3d && item.kategorie === 'druck3d')
+        (categoryFilter.druck3d && item.kategorie === 'druck3d') ||
+        (categoryFilter.deko && item.kategorie === 'deko')
       ));
     }
     
@@ -499,7 +500,7 @@ const AdminLager = () => {
   // Reset kategorie filter wenn Tab gewechselt wird
   useEffect(() => {
     if (activeTab !== 0) {
-      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false });
+      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false, deko: false });
     }
   }, [activeTab]);
 
@@ -1665,17 +1666,20 @@ const AdminLager = () => {
           const kategorieLabels = {
             'seife': 'Seife',
             'werkstuck': 'Werkstück',
-            'druck3d': '3D-Druck'
+            'druck3d': '3D-Druck',
+            'deko': 'Deko-Unikat'
           };
           const kategorieColors = {
             'seife': 'primary',
             'werkstuck': 'secondary',
-            'druck3d': 'info'
+            'druck3d': 'info',
+            'deko': 'warning'
           };
           const kategorieIcons = {
             'seife': '🧼',
             'werkstuck': '🎨',
-            'druck3d': '🖨️'
+            'druck3d': '🖨️',
+            'deko': '🪵'
           };
           return (
             <Chip 
@@ -2184,6 +2188,20 @@ const AdminLager = () => {
                     }}
                   >
                     🖨️ 3D-Druck
+                  </Button>
+                  <Button
+                    variant={categoryFilter.deko ? "contained" : "outlined"}
+                    color={categoryFilter.deko ? "secondary" : "primary"}
+                    size="small"
+                    onClick={() => setCategoryFilter(prev => ({ ...prev, deko: !prev.deko }))}
+                    sx={{ 
+                      fontSize: isMobile ? '0.75rem' : '0.875rem',
+                      px: isMobile ? 1 : 2,
+                      py: isMobile ? 0.5 : 1,
+                      minWidth: 'auto'
+                    }}
+                  >
+                    🪵 Deko-Unikate
                   </Button>
                 </>
               )}

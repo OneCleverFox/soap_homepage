@@ -41,7 +41,8 @@ const formatGroups = (groups = []) => {
     seife: 'Seife',
     werkstuck: 'Werkstuecke',
     schmuck: 'Schmuck',
-    druck3d: '3D-Druck'
+    druck3d: '3D-Druck',
+    deko: 'Deko-Unikate'
   };
 
   const valid = (Array.isArray(groups) ? groups : []).filter(Boolean);
@@ -214,6 +215,7 @@ const AdminDocumentsPage = () => {
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#e8f5e9' }}>🏺 Werkstücke</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#f3e5f5' }}>💍 Schmuck</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#e1f5fe' }}>🖨️ 3D-Druck</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#efebe9' }}>🪵 Deko-Unikate</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#fff3e0' }}>💄 Kosmetik</TableCell>
                 </TableRow>
               </TableHead>
@@ -225,6 +227,7 @@ const AdminDocumentsPage = () => {
                     werkstuck: type.matrixStatus?.werkstuck || 'entfällt',
                     schmuck: type.matrixStatus?.schmuck || 'entfällt',
                     druck3d: type.matrixStatus?.druck3d || 'entfällt',
+                    deko: type.matrixStatus?.deko || 'entfällt',
                     kosmetik: type.matrixStatus?.kosmetik || 'entfällt'
                   };
                   
@@ -278,6 +281,15 @@ const AdminDocumentsPage = () => {
                         }}
                       >
                         {getCellLabel(matrix.druck3d)}
+                      </TableCell>
+                      <TableCell
+                        align="center"
+                        sx={{
+                          backgroundColor: getCellColor(matrix.deko),
+                          fontWeight: matrix.deko === 'pflicht' ? 700 : 500
+                        }}
+                      >
+                        {getCellLabel(matrix.deko)}
                       </TableCell>
                       <TableCell
                         align="center"

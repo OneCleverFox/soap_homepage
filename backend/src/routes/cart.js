@@ -57,6 +57,9 @@ const normalizeCartCategory = (category) => {
   if (normalized === 'druck3d') {
     return 'druck3d';
   }
+  if (normalized === 'deko') {
+    return 'deko';
+  }
   return 'seife';
 };
 

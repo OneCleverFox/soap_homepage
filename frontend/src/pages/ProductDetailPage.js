@@ -37,7 +37,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import toast from 'react-hot-toast';
 import LazyImage from '../components/LazyImage';
-import { DRUCK3D, druckDetailsRows } from '../utils/productCategories';
+import { DRUCK3D, DEKO, druckDetailsRows, dekoDetailsRows } from '../utils/productCategories';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
@@ -381,10 +381,12 @@ const ProductDetailPage = () => {
             </Box>
 
             {/* Kategorie-spezifische Informationen */}
-            {product.kategorie === DRUCK3D ? (
+            {[DRUCK3D, DEKO].includes(product.kategorie) ? (
               <>
-                {druckDetailsRows(product.druckDetails, product.abmessungen)
-                  .filter((row) => row.label === 'Material' || row.label === 'Farbe')
+                {(product.kategorie === DEKO
+                  ? dekoDetailsRows(product.dekoDetails, product.abmessungen)
+                  : druckDetailsRows(product.druckDetails, product.abmessungen))
+                  .filter((row) => ['Material', 'Farbe', 'Beleuchtung'].includes(row.label))
                   .map((row) => (
                     <Box key={row.label} display="flex" alignItems="center">
                       <Category sx={{ mr: 2, color: 'primary.main' }} />
@@ -601,6 +603,24 @@ const ProductDetailPage = () => {
               </Box>
               <Grid container spacing={2}>
                 {druckDetailsRows(product.druckDetails, product.abmessungen).map((row) => (
+                  <Grid item xs={12} sm={6} key={row.label}>
+                    <Typography variant="body2" color="text.secondary">{row.label}</Typography>
+                    <Typography fontWeight="medium">{row.value}</Typography>
+                  </Grid>
+                ))}
+              </Grid>
+            </Paper>
+          )}
+
+          {/* ── Deko-Unikat-spezifische Informationen ────────────────────── */}
+          {product.kategorie === DEKO && dekoDetailsRows(product.dekoDetails, product.abmessungen).length > 0 && (
+            <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <StoreIcon color="primary" />
+                <Typography variant="h5" fontWeight="bold">Deko-Details</Typography>
+              </Box>
+              <Grid container spacing={2}>
+                {dekoDetailsRows(product.dekoDetails, product.abmessungen).map((row) => (
                   <Grid item xs={12} sm={6} key={row.label}>
                     <Typography variant="body2" color="text.secondary">{row.label}</Typography>
                     <Typography fontWeight="medium">{row.value}</Typography>

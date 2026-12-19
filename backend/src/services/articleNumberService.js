@@ -5,6 +5,7 @@ const CATEGORY_PREFIX_MAP = {
   werkstuck: 'WER',
   schmuck: 'SCHM',
   druck3d: '3DD',
+  deko: 'DEK',
   kosmetik: 'KOS'
 };
 

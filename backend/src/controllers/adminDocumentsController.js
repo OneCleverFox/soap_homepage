@@ -26,8 +26,8 @@ function deepClone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function sanitizeGroups(groups, fallback = ['seife', 'werkstuck', 'schmuck', 'druck3d']) {
-  const allowed = ['seife', 'werkstuck', 'schmuck', 'druck3d'];
+function sanitizeGroups(groups, fallback = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko']) {
+  const allowed = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko'];
   const cleaned = (Array.isArray(groups) ? groups : []).filter((item) => allowed.includes(item));
   return cleaned.length > 0 ? [...new Set(cleaned)] : fallback;
 }
@@ -90,7 +90,8 @@ function applyPrefill(templateContent, prefill, documentType) {
     seife: 'Seife',
     werkstuck: 'Werkstuecke',
     schmuck: 'Schmuck',
-    druck3d: '3D-Druck'
+    druck3d: '3D-Druck',
+    deko: 'Deko-Unikate'
   };
   const groupsLabel = groups.map((item) => labels[item] || item).join(', ');
 
@@ -416,6 +417,7 @@ async function getDocumentTypes(req, res) {
         werkstuck: 'entfällt',
         schmuck: 'entfällt',
         druck3d: 'entfällt',
+        deko: 'entfällt',
         kosmetik: 'entfällt'
       }
     }));

@@ -76,6 +76,8 @@ function categoryLabel(category) {
       return 'Schmuck';
     case 'druck3d':
       return '3D-Druck';
+    case 'deko':
+      return 'Deko-Unikat';
     default:
       return 'Allgemein';
   }
