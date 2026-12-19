@@ -63,7 +63,7 @@ const AboutPage = () => {
           Das sind wir
         </Typography>
         <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 800, mx: 'auto', lineHeight: 1.8 }}>
-          Eine Patchwork-Familie mit einer besonderen Vision: Ralf und sein Sohn Jonas haben 
+          Eine Patchwork-Familie mit einer besonderen Vision: Ralf, Sandra und Jonas haben 
           ihre gemeinsame Leidenschaft für 3D-Druck, Gießkunst und handwerkliche Unikate entdeckt
         </Typography>
       </Box>
@@ -112,8 +112,7 @@ const AboutPage = () => {
                 </Typography>
                 <Typography variant="body1" sx={{ lineHeight: 1.8 }}>
                   Heute ist er nicht nur Schüler, sondern auch kreativer Partner, 
-                  der mit seinen frischen Ideen unsere 3D-Drucke und Werkstücke bereichert und 
-                  gleichzeitig wunderschönen Schmuck designt.
+                  der überall mit anpackt und am liebsten wunderschönen Schmuck designt.
                 </Typography>
               </CardContent>
             </StyledCard>
@@ -227,23 +226,17 @@ const AboutPage = () => {
                 Ralf
               </Typography>
               <Typography variant="body2" color="text.secondary" gutterBottom>
-                Werkstattleiter & Familienvater
+                Allrounder & Familienvater
               </Typography>
-              <Stack direction="row" spacing={1} justifyContent="center" mb={2}>
-                <Chip 
-                  label="3D-Druck" 
-                  variant="outlined" 
-                  size="small"
-                />
-                <Chip 
-                  label="Qualitätskontrolle" 
-                  variant="outlined" 
-                  size="small"
-                />
+              <Stack direction="row" spacing={1} justifyContent="center" mb={2} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+                {['3D-Druck', 'Gießen', 'Lichtelemente', 'Qualitätskontrolle'].map((label) => (
+                  <Chip key={label} label={label} variant="outlined" size="small" />
+                ))}
               </Stack>
               <Typography variant="body2" sx={{ lineHeight: 1.6 }}>
-                Der erfahrene Kopf hinter unseren 3D-Drucken und Werkstücken. 
-                Ralf bringt Expertise und Leidenschaft für langlebige Produkte mit.
+                Ralf macht einfach alles: Vom 3D-Druck über das Gießen von Werkstücken 
+                und Lichtelementen bis zur Qualitätskontrolle hält er die Fäden in der Hand 
+                und packt überall mit an.
               </Typography>
             </TeamCard>
           </Grid>
@@ -271,11 +264,11 @@ const AboutPage = () => {
                 Jonas
               </Typography>
               <Typography variant="body2" color="text.secondary" gutterBottom>
-                Nachwuchs-Designer & Schmuckgestalter
+                Schmuckdesigner & helfende Hand
               </Typography>
               <Stack direction="row" spacing={1} justifyContent="center" mb={2} sx={{ flexWrap: 'wrap' }}>
                 <Chip 
-                  label="Gießen" 
+                  label="Hilft überall mit" 
                   variant="filled" 
                   size="small"
                   sx={{ backgroundColor: 'rgba(255,255,255,0.8)', color: '#333' }}
@@ -300,9 +293,9 @@ const AboutPage = () => {
                 />
               </Stack>
               <Typography variant="body2" sx={{ lineHeight: 1.6, color: '#333' }}>
-                Das kreative Talent der Familie! Jonas zeigt erstaunliche Begabung sowohl beim 
-                Gießen und Gestalten von Werkstücken als auch in der Schmuckkunst. 
-                Seine frischen Ideen bereichern jedes Projekt.
+                Jonas' Herz schlägt für Schmuck – am liebsten gestaltet er Halsketten, 
+                Armbänder und Ringe. Trotzdem hilft er bei allem mit, ob beim 3D-Druck 
+                oder beim Gießen, und bereichert jedes Projekt mit seinen frischen Ideen.
               </Typography>
             </TeamCard>
           </Grid>
@@ -328,9 +321,14 @@ const AboutPage = () => {
                 Sandra
               </Typography>
               <Typography variant="body2" color="text.secondary" gutterBottom>
-                Kreative Allrounderin & Designerin
+                Kreative Ideengeberin & Designerin
               </Typography>
               <Stack direction="row" spacing={1} justifyContent="center" mb={2} sx={{ flexWrap: 'wrap' }}>
+                <Chip 
+                  label="Kreative Ideen" 
+                  variant="outlined" 
+                  size="small"
+                />
                 <Chip 
                   label="Plotten" 
                   variant="outlined" 
@@ -353,10 +351,10 @@ const AboutPage = () => {
                 />
               </Stack>
               <Typography variant="body2" sx={{ lineHeight: 1.6 }}>
-                Sandra ist unsere kreative Visionärin! Sie fertigt individuelle 
-                geplotterte Aufkleber, T-Shirts und persönliche Karten. Ihre 
-                Leidenschaft fürs Basteln zeigt sich besonders beim Gestalten 
-                von Holzmöbelstücken und der individuellen Umsetzung von Kundenwünschen.
+                Sandra ist unsere kreative Visionärin und bringt ihre Ideen überall mit ein – 
+                bei 3D-Drucken, Werkstücken und Lichtelementen ebenso wie bei ihren geplotterten 
+                Aufklebern, T-Shirts und persönlichen Karten. Ihre Leidenschaft fürs Basteln zeigt 
+                sich auch beim Gestalten von Holzmöbelstücken und der individuellen Umsetzung von Kundenwünschen.
               </Typography>
             </TeamCard>
           </Grid>
