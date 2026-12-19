@@ -460,6 +460,21 @@ router.get('/:id/hauptbild', async (req, res) => {
   }
 });
 
+// Externe Importer (Meta-Katalog, SumUp) akzeptieren nur JPEG/PNG; andere Formate (z. B. WebP) werden als JPEG ausgeliefert.
+async function sendImporterImage(res, imageData) {
+  const base64Data = imageData.data.replace(/^data:image\/\w+;base64,/, '');
+  let imageBuffer = Buffer.from(base64Data, 'base64');
+  let mimeType = imageData.contentType || 'image/jpeg';
+  if (!['image/jpeg', 'image/jpg', 'image/png'].includes(mimeType)) {
+    const sharp = require('sharp');
+    imageBuffer = await sharp(imageBuffer).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+    mimeType = 'image/jpeg';
+  }
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(imageBuffer);
+}
+
 // 🖼️ IMAGE SERVING: Hauptbild mit Dateiendung fuer externe CSV-Importer (z.B. SumUp)
 router.get('/:id/hauptbild.jpg', async (req, res) => {
   try {
@@ -474,14 +489,7 @@ router.get('/:id/hauptbild.jpg', async (req, res) => {
       });
     }
 
-    const imageData = portfolioItem.bilder.hauptbildData;
-    const base64Data = imageData.data.replace(/^data:image\/\w+;base64,/, '');
-    const imageBuffer = Buffer.from(base64Data, 'base64');
-    const mimeType = imageData.contentType || 'image/jpeg';
-
-    res.setHeader('Content-Type', mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(imageBuffer);
+    await sendImporterImage(res, portfolioItem.bilder.hauptbildData);
   } catch (error) {
     console.error('Hauptbild JPG Load Error:', error);
     res.status(500).json({
@@ -492,9 +500,11 @@ router.get('/:id/hauptbild.jpg', async (req, res) => {
 });
 
 // 🖼️ IMAGE SERVING: Galerie-Bild on-demand laden
-router.get('/:id/galerie/:index', async (req, res) => {
+router.get('/:id/galerie/:index', async (req, res, next) => {
   try {
     const { id, index } = req.params;
+    // ".jpg"-Links (Meta-Katalog, SumUp) übernimmt die nachfolgende Importer-Route.
+    if (String(index).endsWith('.jpg')) return next();
     const imageIndex = parseInt(index, 10);
     
     const portfolioItem = await Portfolio.findById(id)
@@ -547,14 +557,7 @@ router.get('/:id/galerie/:index.jpg', async (req, res) => {
       });
     }
 
-    const imageData = portfolioItem.bilder.galerie[imageIndex];
-    const base64Data = imageData.data.replace(/^data:image\/\w+;base64,/, '');
-    const imageBuffer = Buffer.from(base64Data, 'base64');
-    const mimeType = imageData.contentType || 'image/jpeg';
-
-    res.setHeader('Content-Type', mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(imageBuffer);
+    await sendImporterImage(res, portfolioItem.bilder.galerie[imageIndex]);
   } catch (error) {
     console.error('Galerie JPG Load Error:', error);
     res.status(500).json({

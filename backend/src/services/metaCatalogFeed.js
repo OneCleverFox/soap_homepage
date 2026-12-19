@@ -36,10 +36,38 @@ function describe(product) {
 
 const hasMainImage = (product) => Boolean(product.bilder?.hauptbildData?.contentType || product.bilder?.hauptbild);
 
+// Galeriebilder, die bei mehreren Produkten identisch sind (z. B. der Hinweis „Gesetzliche Gewährleistung“),
+// zeigen nicht das Produkt selbst. Meta lehnt Artikel mit solchen Text-/QR-Code-Grafiken bei der Prüfung
+// (u. a. für WhatsApp) ab, deshalb bleiben sie im Shop sichtbar, gehen aber nicht in den Feed.
+const SHARED_IMAGE_MIN_PRODUCTS = 3;
+const EMPTY_IMAGE_FINGERPRINT = /^0:/;
+
+function sharedGalleryFingerprints(products) {
+  const owners = new Map();
+  for (const product of products) {
+    for (const fingerprint of new Set(product.galerieFingerprints || [])) {
+      owners.set(fingerprint, (owners.get(fingerprint) || 0) + 1);
+    }
+  }
+  return new Set([...owners].filter(([, count]) => count >= SHARED_IMAGE_MIN_PRODUCTS).map(([fingerprint]) => fingerprint));
+}
+
+function productGalleryIndexes(product, sharedFingerprints) {
+  const galleryCount = Array.isArray(product.bilder?.galerie) ? product.bilder.galerie.length : 0;
+  const fingerprints = product.galerieFingerprints;
+  return Array.from({ length: galleryCount }, (_, index) => index)
+    .filter((index) => {
+      const fingerprint = fingerprints?.[index];
+      return !fingerprint || (!sharedFingerprints.has(fingerprint) && !EMPTY_IMAGE_FINGERPRINT.test(fingerprint));
+    })
+    .slice(0, 10);
+}
+
 // Wandelt aktive Shop-Produkte in Feed-Zeilen um. Produkte ohne Preis oder Hauptbild lehnt Meta ab und werden übersprungen.
 function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = new Date() }) {
   const rows = [];
   const skipped = [];
+  const sharedFingerprints = sharedGalleryFingerprints(products);
   for (const product of products) {
     const id = String(product._id);
     const pricing = calculateEffectivePrice(product);
@@ -47,7 +75,7 @@ function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = 
     if (!(pricing.basePrice > 0)) { skipped.push({ id, name: product.name, reason: 'Kein Preis' }); continue; }
     if (!hasMainImage(product)) { skipped.push({ id, name: product.name, reason: 'Kein Hauptbild' }); continue; }
     const stock = Math.max(0, Math.floor(Number(stockById.get(id)) || 0));
-    const galleryCount = Array.isArray(product.bilder?.galerie) ? product.bilder.galerie.length : 0;
+    const galleryIndexes = productGalleryIndexes(product, sharedFingerprints);
     const saleActive = pricing.isOnSale && pricing.effectivePrice < pricing.basePrice && pricing.effectivePrice > 0;
     const saleStart = metaDate(pricing.startsAt || now);
     const saleEnd = metaDate(pricing.endsAt || new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000));
@@ -60,7 +88,7 @@ function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = 
       price: money(pricing.basePrice),
       link: `${trimSlash(shopUrl)}/products/${id}`,
       image_link: `${trimSlash(apiUrl)}/api/portfolio/${id}/hauptbild.jpg`,
-      additional_image_link: Array.from({ length: Math.min(galleryCount, 10) }, (_, index) => `${trimSlash(apiUrl)}/api/portfolio/${id}/galerie/${index}.jpg`).join(','),
+      additional_image_link: galleryIndexes.map((index) => `${trimSlash(apiUrl)}/api/portfolio/${id}/galerie/${index}.jpg`).join(','),
       brand,
       sale_price: saleActive ? money(pricing.effectivePrice) : '',
       sale_price_effective_date: saleActive ? `${saleStart}/${saleEnd}` : '',

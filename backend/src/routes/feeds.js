@@ -31,6 +31,27 @@ function tokenValid(req) {
   return given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
 }
 
+// Kurzer Fingerabdruck je Galeriebild (Länge + Ausschnitt der Base64-Daten), berechnet in der Datenbank,
+// damit identische Bilder erkannt werden, ohne alle Bilddaten zu laden.
+const GALLERY_FINGERPRINTS = {
+  $map: {
+    input: { $ifNull: ['$bilder.galerie', []] },
+    as: 'bild',
+    in: {
+      $let: {
+        vars: { data: { $ifNull: ['$$bild.data', ''] } },
+        in: { $concat: [{ $toString: { $strLenCP: '$$data' } }, ':', { $substrCP: ['$$data', 200, 64] }] }
+      }
+    }
+  }
+};
+
+const FEED_PROJECTION = {
+  name: 1, kategorie: 1, preis: 1, sale: 1, aktiv: 1, 'beschreibung.kurz': 1, 'beschreibung.lang': 1,
+  'bilder.hauptbild': 1, 'bilder.hauptbildData.contentType': 1, 'bilder.galerie.contentType': 1,
+  galerieFingerprints: GALLERY_FINGERPRINTS
+};
+
 // @route   GET /api/feeds/meta-katalog.csv
 // @desc    Produkt-Feed aller aktiven Shop-Produkte für den Meta Commerce Manager (WhatsApp-/Facebook-Katalog)
 // @access  Public (nur Daten, die auch im Shop öffentlich sind)
@@ -39,7 +60,7 @@ router.get('/meta-katalog.csv', async (req, res) => {
   try {
     const [products, stock] = await Promise.all([
       Portfolio.find({ aktiv: true, ...shopVisibleFilter() })
-        .select('name kategorie preis sale aktiv beschreibung.kurz beschreibung.lang bilder.hauptbild bilder.hauptbildData.contentType bilder.galerie.contentType')
+        .select(FEED_PROJECTION)
         .sort({ reihenfolge: 1, name: 1 })
         .lean(),
       Bestand.find({ typ: 'produkt' }).select('artikelId menge').lean()

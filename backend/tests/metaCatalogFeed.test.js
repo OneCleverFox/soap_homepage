@@ -62,6 +62,23 @@ test('Ein laufender Sale erscheint als sale_price mit Zeitraum', () => {
   assert.equal(expired.rows[0].custom_label_1, '');
 });
 
+test('Ein bei mehreren Produkten identisches Galeriebild (z. B. Gewährleistungs-Hinweis) geht nicht in den Feed', () => {
+  const hinweis = '128330:QR-Hinweis';
+  const mitHinweis = (id, eigenesBild) => product({
+    _id: id,
+    bilder: { hauptbildData: { contentType: 'image/png' }, galerie: [{ contentType: 'image/png' }, { contentType: 'image/png' }] },
+    galerieFingerprints: [eigenesBild, hinweis]
+  });
+  const { rows } = buildMetaFeedRows(
+    [mitHinweis('a', '5000:a'), mitHinweis('b', '6000:b'), mitHinweis('c', '0:')],
+    new Map(),
+    options
+  );
+  assert.equal(rows[0].additional_image_link, 'https://api.example/api/portfolio/a/galerie/0.jpg');
+  assert.equal(rows[1].additional_image_link, 'https://api.example/api/portfolio/b/galerie/0.jpg');
+  assert.equal(rows[2].additional_image_link, '');
+});
+
 test('CSV enthält die Kopfzeile und maskiert Anführungszeichen und Kommas', () => {
   const csv = toCsv([{ id: 'x', title: 'Herz "groß", rot' }]);
   const [header, line] = csv.trim().split('\n');
