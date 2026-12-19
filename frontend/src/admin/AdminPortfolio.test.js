@@ -181,6 +181,26 @@ test('Aktive Produkte ohne Hauptbild oder Preis werden als nicht im Meta-Katalog
   }
 });
 
+test('Galerie-Miniaturen zeigen auf das Backend und fehlende Hauptbilder werden als solche angezeigt', async () => {
+  portfolioAdminService.getAll.mockResolvedValue({ data: [{
+    _id: 'g1', kategorie: 'werkstuck', name: 'Blumenanhänger', gramm: 9, preis: 2, aktiv: false, hatHauptbild: false,
+    bilder: { hauptbild: { url: '/api/portfolio/g1/image/main?t=1' }, galerie: [{ url: '/api/portfolio/g1/image/gallery/0?t=1' }] }
+  }] });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    const thumbnail = container.querySelector('img[alt="Galerie 1"]');
+    expect(thumbnail.getAttribute('src')).toMatch(/^https?:\/\/[^/]+\/api\/portfolio\/g1\/image\/gallery\/0\?t=1$/);
+    const main = container.querySelector('img[alt="Blumenanhänger"]');
+    expect(atob(main.getAttribute('src').split(',')[1])).toContain('Kein Hauptbild');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
 test('Sale ohne Rabatt wird nicht gespeichert, damit das Produkt sicher als Sale im Shop und im Meta-Katalog erscheint', async () => {
   const container = document.createElement('div');
   document.body.appendChild(container);

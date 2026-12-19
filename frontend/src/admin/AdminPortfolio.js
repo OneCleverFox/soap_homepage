@@ -1191,7 +1191,9 @@ const AdminPortfolio = () => {
                     <CardMedia
                       component="img"
                       sx={{ height: { xs: 180, sm: 200 }, objectFit: 'cover' }}
-                      image={getImageUrl(item.bilder?.hauptbild) || getPlaceholderImage('Kein Bild')}
+                      image={item.hatHauptbild === false
+                        ? getPlaceholderImage('Kein Hauptbild')
+                        : getImageUrl(item.bilder?.hauptbild) || getPlaceholderImage('Kein Bild')}
                       alt={item.name}
                       onError={(e) => {
                         console.log('Bild konnte nicht geladen werden:', item.bilder?.hauptbild);
@@ -1356,7 +1358,7 @@ const AdminPortfolio = () => {
                         {item.bilder?.galerie && item.bilder.galerie.slice(0, 4).map((img, index) => (
                           <Box key={index} sx={{ position: 'relative' }}>
                             <img 
-                              src={img.url || img}  // Base64-Data-URL direkt aus Datenbank
+                              src={getImageUrl(img) || getPlaceholderImage('Kein Bild')}
                               alt={`Galerie ${index + 1}`}
                               style={{
                                 width: '100%',
