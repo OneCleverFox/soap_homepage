@@ -55,12 +55,24 @@ test('Die Kategorie 3D-Druck zeigt nur 3D-Drucke mit Material und eigener Übers
   }
 });
 
-test('Alle Produkte enthalten 3D-Drucke und die Kategorie-Auswahl bietet 3D-Druck an', async () => {
+test('Alle Produkte enthalten 3D-Drucke, aber keine Seifen mehr', async () => {
   const page = await renderPage('/produkte');
   try {
     expect(page.container.textContent).toContain('Drachen-Figur');
-    expect(page.container.textContent).toContain('Lavendel Seife');
+    expect(page.container.textContent).not.toContain('Lavendel Seife');
+    expect(page.container.textContent).toContain('1 Produkte verfügbar');
     expect(page.container.textContent).toContain('Individuelle Objekte aus dem 3D-Drucker');
+    expect(page.container.textContent).not.toMatch(/Seife|Kosmetik/);
+  } finally {
+    await page.unmount();
+  }
+});
+
+test('Ein alter Seifen-Filter in der URL zeigt keine Seifen an', async () => {
+  const page = await renderPage('/produkte?kategorie=seife');
+  try {
+    expect(page.container.textContent).not.toContain('Lavendel Seife');
+    expect(page.container.textContent).toContain('Drachen-Figur');
   } finally {
     await page.unmount();
   }

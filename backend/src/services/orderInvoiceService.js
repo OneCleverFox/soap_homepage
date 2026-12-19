@@ -35,7 +35,7 @@ function generateProductDescription(portfolioData) {
   }
   
   // Teile mit "•" verknüpfen, oder Fallback wenn leer
-  return parts.length > 0 ? parts.join(' • ') : 'Handgemachte Seife';
+  return parts.length > 0 ? parts.join(' • ') : 'Handgefertigtes Produkt';
 }
 
 class OrderInvoiceService {

@@ -14,6 +14,7 @@ const logger = require('../utils/logger');
 const { cacheManager } = require('../utils/cacheManager');
 const { calculateEffectivePrice } = require('../utils/pricing');
 const { asyncHandler } = require('../middleware/errorHandler');
+const { shopVisibleFilter, isShopVisible } = require('../services/shopSichtbarkeit');
 
 // Dashboard cache invalidation
 let invalidateProductionCapacityCache;
@@ -336,6 +337,7 @@ router.get('/', async (req, res) => {
         { isActive: true },
         { aktiv: true }
       ];
+      Object.assign(filter, shopVisibleFilter());
     }
     
     const startTime = Date.now();
@@ -698,7 +700,7 @@ router.get('/with-prices', async (req, res) => {
     console.log('🔄 Cache miss or expired, fetching fresh data...');
     // 1. Portfolio Items laden (⚡ SORT FIRST, dann SELECT!)
     const portfolioStart = Date.now();
-    const portfolioItems = await Portfolio.find({ aktiv: true })
+    const portfolioItems = await Portfolio.find({ aktiv: true, ...shopVisibleFilter() })
       .sort({ reihenfolge: 1, name: 1 })  // ✅ ERST sortieren (nutzt Index)
       .select('-bilder')  // ✅ DANN Bilder ausschließen
       .lean(); // lean() für bessere Performance
@@ -955,7 +957,7 @@ router.get('/:id', async (req, res) => {
     
     const portfolioItem = await Portfolio.findById(req.params.id);
 
-    if (!portfolioItem) {
+    if (!portfolioItem || !isShopVisible(portfolioItem)) {
       console.log('❌ Portfolio-Item nicht gefunden:', req.params.id);
       return res.status(404).json({
         success: false,

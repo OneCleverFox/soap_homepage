@@ -570,7 +570,7 @@ const MobileCartPage = () => {
         Ihr Warenkorb ist leer
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
-        Entdecken Sie unsere handgefertigten Seifen und Produkte
+        Entdecken Sie unsere handgefertigten 3D-Drucke, Werkstücke und mehr
       </Typography>
       <Button
         variant="contained"

@@ -73,7 +73,7 @@ test('CSV enthält die Kopfzeile und maskiert Anführungszeichen und Kommas', ()
 test('Feed-Route liefert CSV, nutzt die Proxy-URL und prüft einen gesetzten Schlüssel', async () => {
   const originals = { find: Portfolio.find, bestand: Bestand.find, token: process.env.META_FEED_TOKEN, shop: process.env.META_FEED_SHOP_URL };
   const chain = (rows) => ({ select() { return this; }, sort() { return this; }, async lean() { return rows; } });
-  Portfolio.find = (filter) => { assert.deepEqual(filter, { aktiv: true }); return chain([product()]); };
+  Portfolio.find = (filter) => { assert.deepEqual(filter, { aktiv: true, kategorie: { $nin: ['seife', null] } }); return chain([product()]); };
   Bestand.find = () => chain([{ artikelId: 'p1', menge: 2 }]);
   process.env.META_FEED_SHOP_URL = 'https://shop.example';
   process.env.META_FEED_TOKEN = 'geheim';

@@ -27,7 +27,6 @@ import {
 } from "@mui/material";
 import {
   Inventory as WeightIcon,
-  LocalFlorist as AromaIcon,
   Info as InfoIcon,
   Link as LinkIcon,
   ShoppingCart as CartIcon,
@@ -35,7 +34,6 @@ import {
   Remove as RemoveIcon,
   Inventory2 as InventoryIcon,
   Warning as WarningIcon,
-  Soap as SoapIcon,
   Build as BuildIcon,
   FilterList as FilterIcon,
   Clear as ClearIcon,
@@ -55,15 +53,15 @@ import { DRUCK3D, druckDetailsSummary } from "../utils/productCategories";
 
 // Überschrift, Untertitel sowie Bezeichnungen je Kategorie-Filter
 const KATEGORIE_TEXTE = {
-  seife: {
-    titel: "Kosmetikprodukte",
-    untertitel: "Premium Qualität aus natürlichen Zutaten",
-    plural: "Seifen",
-  },
   werkstuck: {
-    titel: "Gips-Werkstücke",
-    untertitel: "Kunstvolle Gips-Abgüsse und Dekorationen",
+    titel: "Guss-Werkstücke & Lichtelemente",
+    untertitel: "Gegossene Unikate, Dekorationen und Lichtobjekte",
     plural: "Werkstücke",
+  },
+  schmuck: {
+    titel: "Schmuck",
+    untertitel: "Handgefertigte Schmuckstücke",
+    plural: "Schmuckstücke",
   },
   [DRUCK3D]: {
     titel: "3D-Druck",
@@ -71,6 +69,12 @@ const KATEGORIE_TEXTE = {
     plural: "3D-Drucke",
   },
 };
+
+// Seifen werden nicht mehr verkauft und bleiben nur im Admin-Bereich sichtbar.
+const isShopProduct = (product) =>
+  Boolean(product?.kategorie) && product.kategorie !== "seife";
+
+const SHOP_KATEGORIEN = ["alle", DRUCK3D, "werkstuck", "schmuck", "sale"];
 
 const ProductsPage = React.memo(() => {
   const navigate = useNavigate();
@@ -86,7 +90,10 @@ const ProductsPage = React.memo(() => {
 
   // URL-Parameter für Kategorie
   const [searchParams, setSearchParams] = useSearchParams();
-  const kategorieFromURL = searchParams.get("kategorie") || "alle";
+  const requestedKategorie = searchParams.get("kategorie");
+  const kategorieFromURL = SHOP_KATEGORIEN.includes(requestedKategorie)
+    ? requestedKategorie
+    : "alle";
 
   // 🔖 Speichere aktuelle URL mit Filtern für Zurück-Navigation
   useEffect(() => {
@@ -99,7 +106,6 @@ const ProductsPage = React.memo(() => {
   const [selectedKategorie, setSelectedKategorie] = useState(kategorieFromURL);
   const [categoryCounts, setCategoryCounts] = useState({
     alle: 0,
-    seife: 0,
     werkstuck: 0,
     schmuck: 0,
     [DRUCK3D]: 0,
@@ -123,28 +129,22 @@ const ProductsPage = React.memo(() => {
       beschreibung: "Zeige alle verfügbaren Produkte",
     },
     {
-      key: "seife",
-      label: "Kosmetikprodukte",
-      icon: SoapIcon,
-      beschreibung: "Hochwertige Seifen aus ausgesuchten Rohstoffen",
+      key: DRUCK3D,
+      label: "3D-Druck",
+      icon: PrintIcon,
+      beschreibung: "Individuelle Objekte aus dem 3D-Drucker",
     },
     {
       key: "werkstuck",
-      label: "Gussstücke & Dekorationen",
+      label: "Guss-Werkstücke & Lichtelemente",
       icon: BuildIcon,
-      beschreibung: "Kunstvolle Gips-Abgüsse und Dekorationen",
+      beschreibung: "Gegossene Unikate, Dekorationen und Lichtobjekte",
     },
     {
       key: "schmuck",
       label: "Schmuck",
       icon: FilterIcon,
       beschreibung: "Handgefertigter Modeschmuck",
-    },
-    {
-      key: DRUCK3D,
-      label: "3D-Druck",
-      icon: PrintIcon,
-      beschreibung: "Individuelle Objekte aus dem 3D-Drucker",
     },
     {
       key: "sale",
@@ -331,7 +331,10 @@ const ProductsPage = React.memo(() => {
         const startTime = performance.now();
 
         const response = await portfolioAPI.getWithPrices();
-        const productsData = response.data?.data || response.data || [];
+        const rawProducts = response.data?.data || response.data || [];
+        const productsData = Array.isArray(rawProducts)
+          ? rawProducts.filter(isShopProduct)
+          : [];
 
         // 🔍 DEBUG: Prüfe Bildformat
         if (productsData.length > 0) {
@@ -375,9 +378,6 @@ const ProductsPage = React.memo(() => {
           // Kategorienanzahl berechnen
           const counts = {
             alle: productsData.length,
-            seife: productsData.filter(
-              (p) => (p.kategorie || "seife") === "seife",
-            ).length,
             werkstuck: productsData.filter((p) => p.kategorie === "werkstuck")
               .length,
             schmuck: productsData.filter((p) => p.kategorie === "schmuck")
@@ -470,7 +470,7 @@ const ProductsPage = React.memo(() => {
       );
     } else if (selectedKategorie !== "alle") {
       filtered = products.filter(
-        (product) => (product.kategorie || "seife") === selectedKategorie,
+        (product) => product.kategorie === selectedKategorie,
       );
     }
 
@@ -731,7 +731,7 @@ const ProductsPage = React.memo(() => {
           if (cacheAge < 2 * 60 * 1000) {
             console.log("⚡ Loading cached products immediately");
             if (isMounted) {
-              setProducts(data);
+              setProducts(data.filter(isShopProduct));
               setInitialLoading(false); // Zeige Content statt Skeleton
               setLoading(false);
             }
@@ -815,14 +815,14 @@ const ProductsPage = React.memo(() => {
               textFillColor: "transparent",
             }}
           >
-            Unsere Seifenprodukte
+            Unsere Produkte
           </Typography>
           <Typography
             variant={isMobile ? "body1" : "h6"}
             color="text.secondary"
             sx={{ mb: 2 }}
           >
-            Premium Qualität aus ausgewählten Zutaten
+            3D-Druck, Guss-Werkstücke, Lichtelemente und Schmuck
           </Typography>
           {/* 🚀 PROGRESSIVE LOADING STATE */}
           <Typography variant="body2" color="primary" sx={{ fontWeight: 500 }}>
@@ -977,7 +977,7 @@ const ProductsPage = React.memo(() => {
             sx={{ mb: 2 }}
           >
             {KATEGORIE_TEXTE[selectedKategorie]?.untertitel ||
-              "Seifen, Werkstücke und 3D-Drucke aus eigener Herstellung"}
+              "3D-Druck, Guss-Werkstücke, Lichtelemente und Schmuck aus eigener Herstellung"}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {filteredProducts.length}{" "}
@@ -1027,7 +1027,7 @@ const ProductsPage = React.memo(() => {
                       // 🖼️ IMAGE PHASE: Lade Bilder nach Text-Content
                       <LazyImage
                         src={getImageUrl(product.bilder?.hauptbild)}
-                        alt={`${product.name} - Handgemachte Naturseife (${product.gramm}g)`}
+                        alt={`${product.name} - handgefertigt in der Glücksmomente Manufaktur`}
                         height={isMobile ? 200 : 300}
                         objectFit="cover"
                         priority={index < (isMobile ? 6 : 3)} // 🚀 Mobile: Erste 6 Bilder (2 Reihen), Desktop: 3 (1 Reihe)
@@ -1105,59 +1105,7 @@ const ProductsPage = React.memo(() => {
                         );
                       }
 
-                      // Seife-spezifische Anzeige (bestehender Code)
-                      const isDualSoap =
-                        product.rohseifenKonfiguration?.verwendeZweiRohseifen;
-                      const seife2 = product.rohseifenKonfiguration?.seife2;
-
-                      // Dual-Soap Konfiguration validiert ✅
-
-                      return isDualSoap ? (
-                        <Box
-                          sx={{
-                            position: "absolute",
-                            top: 16,
-                            right: 16,
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 0.5,
-                          }}
-                        >
-                          <Chip
-                            label={product.seife}
-                            size="small"
-                            sx={{
-                              bgcolor: "rgba(255,255,255,0.95)",
-                              fontWeight: "bold",
-                              backdropFilter: "blur(10px)",
-                              fontSize: "0.7rem",
-                            }}
-                          />
-                          <Chip
-                            label={seife2}
-                            size="small"
-                            sx={{
-                              bgcolor: "rgba(255,255,255,0.95)",
-                              fontWeight: "bold",
-                              backdropFilter: "blur(10px)",
-                              fontSize: "0.7rem",
-                            }}
-                          />
-                        </Box>
-                      ) : (
-                        <Chip
-                          label={product.seife}
-                          size="small"
-                          sx={{
-                            position: "absolute",
-                            top: 16,
-                            right: 16,
-                            bgcolor: "rgba(255,255,255,0.95)",
-                            fontWeight: "bold",
-                            backdropFilter: "blur(10px)",
-                          }}
-                        />
-                      );
+                      return null;
                     })()}
 
                     {isProductOnSale(product) && (
@@ -1238,25 +1186,9 @@ const ProductsPage = React.memo(() => {
                           {product.gramm}g
                         </Typography>
                       </Box>
-
-                      {/* Aroma nur für Seifen anzeigen */}
-                      {product.kategorie === "seife" && product.aroma && (
-                        <Box display="flex" alignItems="center">
-                          <AromaIcon
-                            sx={{
-                              mr: 0.5,
-                              fontSize: 18,
-                              color: "text.secondary",
-                            }}
-                          />
-                          <Typography variant="body2" color="text.secondary">
-                            {product.aroma}
-                          </Typography>
-                        </Box>
-                      )}
                     </Box>
 
-                    {/* Rohseifen-Information */}
+                    {/* Kategorie-Information */}
                     <Box sx={{ mb: 2 }}>
                       {(() => {
                         // Kategorie-spezifische Anzeige
@@ -1286,65 +1218,19 @@ const ProductsPage = React.memo(() => {
                           );
                         }
 
-                        // Seife-spezifische Anzeige (bestehender Code)
-                        const isDualSoapInfo =
-                          product.rohseifenKonfiguration?.verwendeZweiRohseifen;
-
-                        return isDualSoapInfo ? (
-                          <Box>
+                        if (product.kategorie === "schmuck" && product.schmuckDetails?.material) {
+                          return (
                             <Typography
                               variant="body2"
                               color="text.secondary"
-                              sx={{
-                                fontSize: "0.85rem",
-                                mb: 1,
-                                fontWeight: 500,
-                              }}
+                              sx={{ fontSize: "0.85rem" }}
                             >
-                              Rohseifen-Mischung:
+                              <strong>Material:</strong> {product.schmuckDetails.material}
                             </Typography>
-                            <Box
-                              sx={{
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: 0.5,
-                              }}
-                            >
-                              <Typography
-                                variant="body2"
-                                color="primary.main"
-                                sx={{ fontSize: "0.8rem" }}
-                              >
-                                • {product.seife} (
-                                {
-                                  product.rohseifenKonfiguration
-                                    .gewichtVerteilung.seife1Prozent
-                                }
-                                %)
-                              </Typography>
-                              <Typography
-                                variant="body2"
-                                color="primary.main"
-                                sx={{ fontSize: "0.8rem" }}
-                              >
-                                • {product.rohseifenKonfiguration.seife2} (
-                                {
-                                  product.rohseifenKonfiguration
-                                    .gewichtVerteilung.seife2Prozent
-                                }
-                                %)
-                              </Typography>
-                            </Box>
-                          </Box>
-                        ) : (
-                          <Typography
-                            variant="body2"
-                            color="text.secondary"
-                            sx={{ fontSize: "0.85rem" }}
-                          >
-                            <strong>Rohseife:</strong> {product.seife}
-                          </Typography>
-                        );
+                          );
+                        }
+
+                        return null;
                       })()}
                     </Box>
 

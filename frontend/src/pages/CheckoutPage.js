@@ -438,7 +438,7 @@ const CheckoutPage = () => {
               // Portfolio hat beschreibung.kurz und beschreibung.lang
               beschreibung = item.beschreibung.kurz || 
                            item.beschreibung.lang || 
-                           'Handgefertigte Seife';
+                           'Handgefertigtes Unikat';
             }
           }
           

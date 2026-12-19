@@ -302,7 +302,7 @@ const CartPage = () => {
                         {item.name}
                       </Typography>
                       <Typography variant={isMobile ? "caption" : "body2"} color="text.secondary">
-                        {item.seife} • {item.gramm}g
+                        {[item.seife, item.gramm ? `${item.gramm}g` : null].filter(Boolean).join(' • ')}
                       </Typography>
                       
                       {/* Verfügbarkeitsstatus */}

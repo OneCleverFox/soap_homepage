@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const Portfolio = require('../models/Portfolio');
 const Bestand = require('../models/Bestand');
 const { buildMetaFeedRows, toCsv } = require('../services/metaCatalogFeed');
+const { shopVisibleFilter } = require('../services/shopSichtbarkeit');
 
 const router = express.Router();
 
@@ -37,7 +38,7 @@ router.get('/meta-katalog.csv', async (req, res) => {
   if (!tokenValid(req)) return res.status(403).json({ success: false, message: 'Ungültiger Feed-Schlüssel.' });
   try {
     const [products, stock] = await Promise.all([
-      Portfolio.find({ aktiv: true })
+      Portfolio.find({ aktiv: true, ...shopVisibleFilter() })
         .select('name kategorie preis sale aktiv beschreibung.kurz beschreibung.lang bilder.hauptbild bilder.hauptbildData.contentType bilder.galerie.contentType')
         .sort({ reihenfolge: 1, name: 1 })
         .lean(),

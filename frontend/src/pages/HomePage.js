@@ -25,8 +25,8 @@ const HomePage = () => {
   const features = [
     {
       icon: <span style={{ fontSize: isMobile ? 40 : 48, color: theme.palette.primary.main }}>🌿</span>,
-      title: 'Natürlich & Nachhaltig',
-      description: 'Natürliche Seifen, nachhaltiger Schmuck und umweltfreundliche Materialien'
+      title: 'Durchdacht & Langlebig',
+      description: 'Sorgfältig ausgewählte Materialien – vom 3D-Druck-Filament bis zum Gießwerkstoff – für Stücke, die lange Freude machen'
     },
     {
       icon: <span style={{ fontSize: isMobile ? 40 : 48, color: theme.palette.secondary.main }}>💝</span>,
@@ -36,7 +36,7 @@ const HomePage = () => {
     {
       icon: <span style={{ fontSize: isMobile ? 40 : 48, color: theme.palette.info.main }}>🎨</span>,
       title: 'Kreative Familienarbeit',
-      description: 'Von Seifen über Schmuck bis hin zu Gips-Kunstwerken und 3D-Drucken - vielfältige Kreativität'
+      description: 'Von 3D-Drucken über gegossene Werkstücke und Lichtelemente bis hin zu Plotterarbeiten und Schmuck – vielfältige Kreativität'
     }
   ];
 
@@ -44,7 +44,7 @@ const HomePage = () => {
     <>
       <Helmet>
         <title>Glücksmomente-Manufaktur</title>
-        <meta name="description" content="Entdecken Sie unsere Seifen. Hochwertige, nachhaltige Pflege für Körper und Seele." />
+        <meta name="description" content="Handgemachte Unikate aus der Glücksmomente Manufaktur: 3D-Drucke, gegossene Werkstücke, Lichtelemente, Plotterarbeiten und Schmuck." />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Helmet>
       
@@ -87,7 +87,7 @@ const HomePage = () => {
               mx: 'auto'
             }}
           >
-            Entdecken Sie unsere vielfältige Welt handgemachter Glücksmomente: Von natürlichen Seifen und individuellem Schmuck bis hin zu kreativen Gips-Kunstwerken, 3D-Drucken und personalisierten Plotter-Designs. Jedes Stück wird mit Liebe und Leidenschaft in unserer kleinen Manufaktur gefertigt.
+            Entdecken Sie unsere vielfältige Welt handgemachter Glücksmomente: Von individuellen 3D-Drucken über gegossene Werkstücke und stimmungsvolle Lichtelemente bis hin zu personalisierten Plotterarbeiten und ausgewähltem Schmuck. Jedes Stück wird mit Liebe und Leidenschaft in unserer kleinen Manufaktur gefertigt.
           </Typography>
           
           <Button
@@ -186,7 +186,7 @@ const HomePage = () => {
               fontSize: { xs: '1rem', md: '1.1rem' }
             }}
           >
-            Stöbern Sie durch unsere Produktpalette und finden Sie Ihre Lieblingspflege.
+            Stöbern Sie durch unsere Produktpalette und finden Sie Ihr persönliches Lieblingsstück.
           </Typography>
           <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
             <Button

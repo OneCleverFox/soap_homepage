@@ -6,6 +6,10 @@ const Bestand = require('../models/Bestand');
 const { authenticateToken } = require('../middleware/auth');
 const mongoose = require('mongoose');
 const { calculateEffectivePrice } = require('../utils/pricing');
+const { isShopVisible } = require('../services/shopSichtbarkeit');
+
+// Nicht mehr angebotene Kategorien (z. B. Seifen) gelten im Warenkorb als nicht verfügbar.
+const isPurchasable = (product) => Boolean(product) && product.aktiv !== false && isShopVisible(product);
 
 const normalizeCartImage = (imageData) => {
   if (!imageData) {
@@ -156,7 +160,7 @@ router.get('/', authenticateToken, async (req, res) => {
       Portfolio.find({
         _id: { $in: produktIds }
       })
-        .select('_id aktiv preis sale')
+        .select('_id aktiv kategorie preis sale')
         .lean(),
       getStockMapForProducts(produktIds)
     ]);
@@ -183,12 +187,12 @@ router.get('/', authenticateToken, async (req, res) => {
               discountAmount: pricing.discountAmount,
               basispreis: pricing.basePrice
             },
-            aktiv: product.aktiv, // Produktstatus direkt hinzufügen
+            aktiv: isPurchasable(product), // Produktstatus direkt hinzufügen
             bestand: bestandInfo ? {
               menge: bestandInfo.menge || 0,
               einheit: bestandInfo.einheit || 'Stück'
             } : {
-              menge: product.aktiv !== false ? 5 : 0, // Standard-Menge nur wenn aktiv
+              menge: isPurchasable(product) ? 5 : 0, // Standard-Menge nur wenn aktiv
               einheit: 'Stück'
             }
           };
@@ -207,7 +211,7 @@ router.get('/', authenticateToken, async (req, res) => {
             discountAmount: fallbackPricing.discountAmount,
             basispreis: fallbackPricing.basePrice
           } : item.sale,
-          aktiv: product?.aktiv || false, // Produktstatus direkt hinzufügen
+          aktiv: isPurchasable(product), // Produktstatus direkt hinzufügen
           bestand: bestandInfo ? {
             menge: bestandInfo.menge || 0,
             einheit: bestandInfo.einheit || 'Stück'
@@ -289,7 +293,7 @@ router.post('/add', authenticateToken, async (req, res) => {
     }
 
     // Prüfe ob Produkt aktiv ist
-    if (product.aktiv === false) {
+    if (!isPurchasable(product)) {
       return res.status(400).json({
         success: false,
         message: 'Produkt ist nicht mehr verfügbar',
@@ -493,7 +497,7 @@ router.put('/update', authenticateToken, async (req, res) => {
     } else {
       // Produktstatus prüfen
       const product = await Portfolio.findById(produktId);
-      if (!product || product.aktiv === false) {
+      if (!isPurchasable(product)) {
         return res.status(400).json({
           success: false,
           message: 'Produkt ist nicht mehr verfügbar',
@@ -539,7 +543,7 @@ router.put('/update', authenticateToken, async (req, res) => {
     const produktIds = updatedCart.artikel.map(item => item.produktId);
     const [products, bestandMap] = await Promise.all([
       Portfolio.find({ _id: { $in: produktIds } })
-        .select('_id aktiv preis sale')
+        .select('_id aktiv kategorie preis sale')
         .lean(),
       getStockMapForProducts(produktIds)
     ]);
@@ -561,7 +565,7 @@ router.put('/update', authenticateToken, async (req, res) => {
           discountAmount: pricing.discountAmount,
           basispreis: pricing.basePrice
         } : item.sale,
-        aktiv: product?.aktiv ?? false,
+        aktiv: isPurchasable(product),
         bestand: bestandInfo ? {
           menge: bestandInfo.menge || 0,
           einheit: bestandInfo.einheit || 'Stück'

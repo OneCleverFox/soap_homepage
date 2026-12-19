@@ -19,7 +19,6 @@ import {
 import {
   ArrowBack,
   Inventory,
-  LocalFlorist,
   Category,
   Link as LinkIcon,
   Description,
@@ -341,29 +340,6 @@ const ProductDetailPage = () => {
             {product.name}
           </Typography>
 
-          {/* Rohseifen-Anzeige: Single oder Dual */}
-          {product.rohseifenKonfiguration?.verwendeZweiRohseifen ? (
-            <Box sx={{ mt: 2, mb: 3, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip 
-                label={`${product.seife} (${product.rohseifenKonfiguration.gewichtVerteilung.seife1Prozent}%)`}
-                color="primary" 
-                size={isMobile ? "small" : "medium"}
-              />
-              <Chip 
-                label={`${product.rohseifenKonfiguration.seife2} (${product.rohseifenKonfiguration.gewichtVerteilung.seife2Prozent}%)`}
-                color="secondary"
-                size={isMobile ? "small" : "medium"}
-              />
-            </Box>
-          ) : (
-            <Chip 
-              label={product.seife} 
-              color="primary" 
-              sx={{ mt: 2, mb: 3 }}
-              size={isMobile ? "small" : "medium"}
-            />
-          )}
-
           {/* Verfügbarkeitsanzeige */}
           {product.bestand && (
             <Box sx={{ mb: 3 }}>
@@ -437,25 +413,15 @@ const ProductDetailPage = () => {
                   </Box>
                 </Box>
               </>
-            ) : (
-              <>
-                <Box display="flex" alignItems="center">
-                  <LocalFlorist sx={{ mr: 2, color: 'primary.main' }} />
-                  <Box>
-                    <Typography variant="body2" color="text.secondary">Duft</Typography>
-                    <Typography fontWeight="bold">{product.aroma}</Typography>
-                  </Box>
+            ) : product.kategorie === 'schmuck' && product.schmuckDetails?.material ? (
+              <Box display="flex" alignItems="center">
+                <Category sx={{ mr: 2, color: 'primary.main' }} />
+                <Box>
+                  <Typography variant="body2" color="text.secondary">Material</Typography>
+                  <Typography fontWeight="bold">{product.schmuckDetails.material}</Typography>
                 </Box>
-
-                <Box display="flex" alignItems="center">
-                  <Category sx={{ mr: 2, color: 'primary.main' }} />
-                  <Box>
-                    <Typography variant="body2" color="text.secondary">Form</Typography>
-                    <Typography fontWeight="bold">{product.seifenform}</Typography>
-                  </Box>
-                </Box>
-              </>
-            )}
+              </Box>
+            ) : null}
 
             {product.verpackung && (
               <Box display="flex" alignItems="center">
