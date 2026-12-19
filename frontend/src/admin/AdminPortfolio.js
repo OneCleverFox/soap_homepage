@@ -52,6 +52,7 @@ import {
 } from '@mui/icons-material';
 import portfolioAdminService from '../services/portfolioAdminService';
 import { getImageUrl, getPlaceholderImage } from '../utils/imageUtils';
+import { shrinkImageForUpload } from '../utils/imageResize';
 import { invalidateProductsCache } from '../utils/cacheUtils';
 
 // Gründe, warum ein aktives Produkt nicht in den WhatsApp-/Meta-Katalog übertragen wird (gleiche Regeln wie der Feed).
@@ -923,8 +924,10 @@ const AdminPortfolio = () => {
     setUploadingImages(prev => ({ ...prev, [`${productId}_${imageType}`]: true }));
     
     try {
+      // Handyfotos vor dem Upload verkleinern (sonst zu groß für Server und Produktdatenbank)
+      const uploadFile = await shrinkImageForUpload(file);
       const formData = new FormData();
-      formData.append('image', file);
+      formData.append('image', uploadFile);
       formData.append('isHauptbild', imageType === 'hauptbild' ? 'true' : 'false');  // Backend erwartet isHauptbild
       
       await portfolioAdminService.uploadImage(productId, formData);
@@ -939,7 +942,7 @@ const AdminPortfolio = () => {
       );
     } catch (err) {
       console.error('Fehler beim Upload:', err);
-      setError('Fehler beim Hochladen des Bildes');
+      setError(`Bild „${file.name}“ konnte nicht hochgeladen werden: ${err.message || 'Unbekannter Fehler'}`);
     } finally {
       setUploadingImages(prev => ({ ...prev, [`${productId}_${imageType}`]: false }));
     }
@@ -1290,6 +1293,7 @@ const AdminPortfolio = () => {
                         style={{ display: 'none' }}
                         onChange={(e) => {
                           const file = e.target.files[0];
+                          e.target.value = ''; // dieselbe Datei kann erneut gewählt werden
                           if (file) handleImageUpload(item._id, file, 'hauptbild');
                         }}
                       />
@@ -1474,10 +1478,13 @@ const AdminPortfolio = () => {
                           accept="image/*"
                           multiple
                           style={{ display: 'none' }}
-                          onChange={(e) => {
-                            Array.from(e.target.files).forEach(file => {
-                              handleImageUpload(item._id, file, 'galerie');
-                            });
+                          onChange={async (e) => {
+                            const files = Array.from(e.target.files);
+                            e.target.value = ''; // dieselbe Datei kann erneut gewählt werden
+                            // Nacheinander hochladen, damit sich gleichzeitige Uploads nicht gegenseitig überschreiben
+                            for (const file of files) {
+                              await handleImageUpload(item._id, file, 'galerie');
+                            }
                           }}
                         />
                         <label htmlFor={`galerie-upload-${item._id}`}>

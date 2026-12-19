@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { act as legacyAct, Simulate } from 'react-dom/test-utils';
 import AdminPortfolio, { metaFeedUrl, metaCatalogIssues } from './AdminPortfolio';
 import portfolioAdminService from '../services/portfolioAdminService';
+import { shrinkImageForUpload } from '../utils/imageResize';
 
 jest.mock('../services/portfolioAdminService', () => ({
   __esModule: true,
@@ -11,6 +12,8 @@ jest.mock('../services/portfolioAdminService', () => ({
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    uploadImage: jest.fn(),
+    getById: jest.fn(),
     getSeifenOptions: jest.fn(),
     getSeifenformOptions: jest.fn(),
     getVerpackungOptions: jest.fn(),
@@ -19,6 +22,7 @@ jest.mock('../services/portfolioAdminService', () => ({
   }
 }));
 jest.mock('../utils/cacheUtils', () => ({ invalidateProductsCache: jest.fn() }));
+jest.mock('../utils/imageResize', () => ({ shrinkImageForUpload: jest.fn(async (file) => file) }));
 
 const previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
 const act = React.act || legacyAct;
@@ -260,6 +264,33 @@ test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Änderungs-Export l�
     expect(container.textContent).toContain('in SumUp bitte manuell entfernen: Alte Vase');
     await act(async () => { Simulate.click(button('SumUp: Änderungen (2)')); });
     expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen'), expect.any(Object));
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('Mehrere Galeriebilder werden nacheinander hochgeladen; Fehler zeigen den Grund an', async () => {
+  let finishFirst;
+  shrinkImageForUpload.mockImplementation(async (file) => file);
+  portfolioAdminService.uploadImage
+    .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+    .mockRejectedValueOnce(new Error('Das Bild ist größer als 10 MB. Bitte ein kleineres Bild wählen.'));
+  portfolioAdminService.getById.mockResolvedValue({ data: { _id: 'p1', kategorie: 'druck3d', name: 'Drachen-Figur', gramm: 45, preis: 14.9, aktiv: true } });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    const input = container.querySelector('#galerie-upload-p1');
+    const files = [new File(['a'], 'eins.jpg', { type: 'image/jpeg' }), new File(['b'], 'zwei.jpg', { type: 'image/jpeg' })];
+    await act(async () => { Simulate.change(input, { target: { files } }); });
+    expect(portfolioAdminService.uploadImage).toHaveBeenCalledTimes(1);
+    await act(async () => { finishFirst({ success: true }); });
+    expect(portfolioAdminService.uploadImage).toHaveBeenCalledTimes(2);
+    expect(shrinkImageForUpload.mock.calls.map(([file]) => file.name)).toEqual(['eins.jpg', 'zwei.jpg']);
+    expect(portfolioAdminService.uploadImage.mock.calls[1][1].get('image').name).toBe('zwei.jpg');
+    expect(container.textContent).toContain('Bild „zwei.jpg“ konnte nicht hochgeladen werden: Das Bild ist größer als 10 MB.');
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();

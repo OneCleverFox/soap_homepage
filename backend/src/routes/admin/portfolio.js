@@ -75,6 +75,20 @@ const upload = multer({
   }
 });
 
+// Upload mit verständlichen Fehlermeldungen (z. B. zu große Handyfotos) statt allgemeinem Serverfehler
+const uploadSingleImage = (req, res, next) => {
+  upload.single('image')(req, res, (error) => {
+    if (!error) return next();
+    const message = error.code === 'LIMIT_FILE_SIZE'
+      ? 'Das Bild ist größer als 10 MB. Bitte ein kleineres Bild wählen.'
+      : error.message || 'Bild konnte nicht verarbeitet werden.';
+    return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ success: false, message });
+  });
+};
+
+// MongoDB speichert höchstens 16 MB je Produkt (inkl. aller Bilder)
+const isDocumentTooLarge = (error) => /too large|BSONObjectTooLarge|exceeds maximum/i.test(String(error?.message || '')) || error?.code === 10334;
+
 // @route   GET /api/admin/portfolio
 // @desc    Alle Portfolio-Produkte für Admin abrufen
 // @access  Private (Admin only)
@@ -1044,7 +1058,7 @@ router.delete('/:id', async (req, res) => {
 // @route   POST /api/admin/portfolio/:id/upload-image
 // @desc    Bild für Portfolio-Produkt hochladen
 // @access  Private (Admin only)
-router.post('/:id/upload-image', upload.single('image'), optimizeMainImage, async (req, res) => {
+router.post('/:id/upload-image', uploadSingleImage, optimizeMainImage, async (req, res) => {
   console.log('🔄 Admin Image Upload started for product:', req.params.id);
   
   try {
@@ -1134,6 +1148,13 @@ router.post('/:id/upload-image', upload.single('image'), optimizeMainImage, asyn
       }
     }
     
+    if (isDocumentTooLarge(error)) {
+      return res.status(413).json({
+        success: false,
+        message: 'Die Bilder dieses Produkts sind zusammen zu groß. Bitte kleinere Bilder verwenden oder ein Galeriebild löschen.'
+      });
+    }
+
     res.status(500).json({
       success: false,
       message: 'Fehler beim Hochladen des Bildes',

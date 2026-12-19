@@ -73,7 +73,11 @@ export const portfolioAdminService = {
       headers: getAuthHeadersFormData(),
       body: formData
     });
-    return response.json();
+    const body = await response.json().catch(() => null);
+    if (!response.ok || body?.success === false) {
+      throw new Error(body?.message || `Upload fehlgeschlagen (HTTP ${response.status})`);
+    }
+    return body;
   },
 
   // Image Delete
