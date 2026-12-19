@@ -678,6 +678,11 @@ const AdminPortfolio = () => {
         return;
       }
 
+      if (submitData.sale?.isOnSale && !(Number(submitData.sale?.discountPercent) > 0)) {
+        setError('Sale ist aktiv, aber der Rabatt steht auf 0 %. Bitte einen Rabatt größer 0 % eintragen oder „Sale aktiv“ ausschalten – sonst erscheint das Produkt weder im Shop noch im WhatsApp-/Meta-Katalog als Sale.');
+        return;
+      }
+
       // Verhindere leere Strings für numerische Werte
       if (!submitData.preis || submitData.preis === '' || submitData.preis === 'NaN') {
         delete submitData.preis; // Behalte alten Wert im Backend

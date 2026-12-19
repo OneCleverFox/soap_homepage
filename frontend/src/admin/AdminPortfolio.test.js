@@ -180,3 +180,30 @@ test('Aktive Produkte ohne Hauptbild oder Preis werden als nicht im Meta-Katalog
     container.remove();
   }
 });
+
+test('Sale ohne Rabatt wird nicht gespeichert, damit das Produkt sicher als Sale im Shop und im Meta-Katalog erscheint', async () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    await act(async () => { Simulate.click(button('Neues Produkt')); });
+    await choose(0, '3D-Druck');
+    await change('Produktname', 'Sale-Test');
+    await change('Gewicht (g)', '10');
+    await change('Preis (€)', '10');
+    const saleSwitch = document.querySelector('input[name="sale.isOnSale"]');
+    await act(async () => { Simulate.change(saleSwitch, { target: { name: 'sale.isOnSale', type: 'checkbox', checked: true } }); });
+    await act(async () => { Simulate.click(button('Erstellen')); });
+    expect(portfolioAdminService.create).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('der Rabatt steht auf 0 %');
+    await change('Rabatt (%)', '20');
+    await act(async () => { Simulate.click(button('Erstellen')); });
+    expect(portfolioAdminService.create).toHaveBeenCalledWith(expect.objectContaining({
+      sale: expect.objectContaining({ isOnSale: true, discountPercent: 20 })
+    }));
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
