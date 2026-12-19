@@ -466,9 +466,14 @@ async function sendImporterImage(res, imageData) {
   let imageBuffer = Buffer.from(base64Data, 'base64');
   let mimeType = imageData.contentType || 'image/jpeg';
   if (!['image/jpeg', 'image/jpg', 'image/png'].includes(mimeType)) {
-    const sharp = require('sharp');
-    imageBuffer = await sharp(imageBuffer).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
-    mimeType = 'image/jpeg';
+    try {
+      const sharp = require('sharp');
+      imageBuffer = await sharp(imageBuffer).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+      mimeType = 'image/jpeg';
+    } catch (error) {
+      // Ohne funktionierendes sharp wird das Originalbild geliefert statt eines Fehlers.
+      console.warn(`Bildkonvertierung nach JPEG nicht möglich (${mimeType}):`, error.message);
+    }
   }
   res.setHeader('Content-Type', mimeType);
   res.setHeader('Cache-Control', 'public, max-age=3600');
