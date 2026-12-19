@@ -1,5 +1,9 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import _cookieManager from '../utils/cookieManager';
+import { installFetchSessionGuard, watchTokenExpiry } from '../utils/session';
+
+// Direkte fetch-Aufrufe (v. a. im Admin-Bereich) melden bei abgelaufener Sitzung ebenfalls ab.
+installFetchSessionGuard();
 
 const AuthContext = createContext();
 
@@ -31,6 +35,9 @@ export const AuthProvider = ({ children }) => {
     }
     setLoading(false);
   }, [token]);
+
+  // Bei Ablauf des Tokens automatisch abmelden und zur Anmeldeseite wechseln
+  useEffect(() => (token ? watchTokenExpiry(token) : undefined), [token]);
 
   const login = async (email, password) => {
     try {

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { bearerFrom, handleUnauthorized } from '../utils/session';
 
 // API Base URL
 // Im Development-Modus verwenden wir die volle URL (Proxy funktioniert nicht immer zuverlässig)
@@ -125,21 +126,9 @@ api.interceptors.response.use(
 
       switch (response.status) {
         case 401:
-          // Bei bestimmten nicht-kritischen Endpunkten nicht automatisch ausloggen
-          const url = error.config.url;
-          const nonCriticalEndpoints = ['/inquiries', '/orders'];
-          const isNonCritical = nonCriticalEndpoints.some(endpoint => url.includes(endpoint));
-          
-          if (isNonCritical) {
-            console.warn(`401 bei nicht-kritischem Endpoint: ${url}`);
-            // Fehler weiterwerfen, aber nicht ausloggen
-            break;
-          }
-          
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
-          toast.error('Sitzung abgelaufen. Bitte erneut anmelden.');
+          // Nur abmelden, wenn das mitgeschickte Token abgelaufen ist oder vom Server als ungültig abgelehnt wird
+          // (z. B. nicht bei fehlender Admin-Berechtigung); die Anmeldeseite zeigt dann den Hinweis.
+          handleUnauthorized(bearerFrom(error.config?.headers), response.data?.message);
           break;
         case 403:
           toast.error('Keine Berechtigung für diese Aktion.');

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   Container,
   Paper,
@@ -22,10 +22,14 @@ import {
   PersonAddOutlined
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
+import { RETURN_TO_PARAM, SESSION_EXPIRED_PARAM, safeReturnPath } from '../utils/session';
 
 const LoginPage = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.get(SESSION_EXPIRED_PARAM) === '1';
+  const returnTo = safeReturnPath(searchParams.get(RETURN_TO_PARAM));
   
   const [formData, setFormData] = useState({
     email: '',
@@ -61,8 +65,10 @@ const LoginPage = () => {
         // Unterstütze sowohl 'role' als auch 'rolle' für Benutzerrolle
         const userRole = result.user.role || result.user.rolle;
         
-        // Unterschiedliche Weiterleitung basierend auf Benutzerrolle
-        if (userRole === 'admin') {
+        // Nach abgelaufener Sitzung zurück zur zuletzt geöffneten Seite (Admin-Seiten nur für Admins)
+        if (returnTo && (userRole === 'admin' || !returnTo.startsWith('/admin'))) {
+          navigate(returnTo, { replace: true });
+        } else if (userRole === 'admin') {
           console.log('👑 Admin-Login erkannt - Weiterleitung zum Dashboard');
           navigate('/admin/dashboard');
         } else {
@@ -104,6 +110,12 @@ const LoginPage = () => {
             Willkommen zurück bei Glücksmomente
           </Typography>
         </Box>
+
+        {sessionExpired && !error && (
+          <Alert severity="info" sx={{ mb: 3 }}>
+            Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an – danach geht es auf der zuletzt geöffneten Seite weiter.
+          </Alert>
+        )}
 
         {error && (
           <Alert 
