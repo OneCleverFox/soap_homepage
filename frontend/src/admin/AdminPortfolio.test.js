@@ -343,6 +343,33 @@ test('Mehrere Galeriebilder werden nacheinander hochgeladen; Fehler zeigen den G
   }
 });
 
+test('Die Anzahl je Kategorie folgt den Filtern für Status, Sale und Suche', async () => {
+  portfolioAdminService.getAll.mockResolvedValue({ data: [
+    { _id: 'a', kategorie: 'druck3d', name: 'Drache', preis: 10, aktiv: true },
+    { _id: 'b', kategorie: 'druck3d', name: 'Engel', preis: 10, aktiv: false },
+    { _id: 'c', kategorie: 'deko', name: 'Waldszene', preis: 12, aktiv: true, sale: { isOnSale: true, discountPercent: 10 } }
+  ] });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const zaehler = () => Object.fromEntries(Array.from(container.querySelectorAll('.MuiListItemText-root'))
+    .map((el) => [el.querySelector('.MuiListItemText-primary')?.textContent, el.querySelector('.MuiListItemText-secondary')?.textContent])
+    .filter(([, zahl]) => /Artikel/.test(zahl || '')));
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    expect(zaehler()).toEqual(expect.objectContaining({ 'Alle Produkte': '3 Artikel', '3D-Druck': '2 Artikel', 'Deko-Unikate': '1 Artikel' }));
+
+    await act(async () => { Simulate.click(Array.from(container.querySelectorAll('button')).find((b) => b.value === 'aktiv')); });
+    expect(zaehler()).toEqual(expect.objectContaining({ 'Alle Produkte': '2 von 3 Artikel', '3D-Druck': '1 von 2 Artikel', 'Deko-Unikate': '1 von 1 Artikel' }));
+
+    await act(async () => { Simulate.click(Array.from(container.querySelectorAll('button')).find((b) => b.value === 'sale')); });
+    expect(zaehler()).toEqual(expect.objectContaining({ 'Alle Produkte': '1 von 3 Artikel', '3D-Druck': '0 von 2 Artikel', 'Deko-Unikate': '1 von 1 Artikel' }));
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
 test('Die Suche filtert nur nach dem Produktnamen, unabhängig von Groß-/Kleinschreibung und Umlauten', async () => {
   expect(matchesProductName('Glückslicht (rund)', 'gluckslicht')).toBe(true);
   expect(matchesProductName('Glückslicht (rund)', '  RUND ')).toBe(true);

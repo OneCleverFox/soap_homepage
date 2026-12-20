@@ -74,6 +74,14 @@ export const matchesProductName = (name, searchTerm) => {
   return !term || normalizeSearchText(name).includes(term);
 };
 
+// Status-, Sale- und Namensfilter (ohne Kategorie) – gilt für die Produktliste und die Zähler je Kategorie.
+export const matchesPortfolioFilter = (item, { statusFilter = 'alle', saleFilter = 'alle', searchTerm = '' } = {}) => {
+  if (statusFilter === 'aktiv' && item.aktiv !== true) return false;
+  if (statusFilter === 'inaktiv' && item.aktiv === true) return false;
+  if (saleFilter === 'sale' && !item.sale?.isOnSale) return false;
+  return matchesProductName(item.name, searchTerm);
+};
+
 // Gründe, warum ein aktives Produkt nicht in den WhatsApp-/Meta-Katalog übertragen wird (gleiche Regeln wie der Feed).
 export const metaCatalogIssues = (item) => {
   if (!item || item.aktiv !== true) return [];
@@ -434,31 +442,11 @@ const AdminPortfolio = () => {
     loadData();
   }, []);
 
-  // Items nach Kategorie und Status filtern
+  // Items nach Kategorie, Status, Sale und Name filtern
   useEffect(() => {
-    let filtered = portfolioItems;
-    
-    // Kategorie-Filter
-    if (selectedCategory !== 'alle') {
-      filtered = filtered.filter(item => item.kategorie === selectedCategory);
-    }
-    
-    // Status-Filter
-    if (statusFilter === 'aktiv') {
-      filtered = filtered.filter(item => item.aktiv === true);
-    } else if (statusFilter === 'inaktiv') {
-      filtered = filtered.filter(item => item.aktiv !== true);
-    }
-
-    if (saleFilter === 'sale') {
-      filtered = filtered.filter(item => !!item.sale?.isOnSale);
-    }
-
-    if (searchTerm.trim()) {
-      filtered = filtered.filter(item => matchesProductName(item.name, searchTerm));
-    }
-    
-    setFilteredItems(filtered);
+    const filter = { statusFilter, saleFilter, searchTerm };
+    setFilteredItems(portfolioItems.filter((item) =>
+      (selectedCategory === 'alle' || item.kategorie === selectedCategory) && matchesPortfolioFilter(item, filter)));
   }, [portfolioItems, selectedCategory, statusFilter, saleFilter, searchTerm]);
 
   const loadPortfolioItems = async (silent = false) => {
@@ -1182,9 +1170,11 @@ const AdminPortfolio = () => {
       <Divider />
       {categories.map((category) => {
         const IconComponent = category.icon;
-        const count = category.id === 'alle' 
-          ? portfolioItems.length 
-          : portfolioItems.filter(item => item.kategorie === category.id).length;
+        const inKategorie = category.id === 'alle'
+          ? portfolioItems
+          : portfolioItems.filter(item => item.kategorie === category.id);
+        const filterAktiv = statusFilter !== 'alle' || saleFilter !== 'alle' || searchTerm.trim() !== '';
+        const count = inKategorie.filter((item) => matchesPortfolioFilter(item, { statusFilter, saleFilter, searchTerm })).length;
         
         return (
           <ListItem key={category.id} disablePadding>
@@ -1197,7 +1187,7 @@ const AdminPortfolio = () => {
               </ListItemIcon>
               <ListItemText 
                 primary={category.label}
-                secondary={`${count} Artikel`}
+                secondary={filterAktiv ? `${count} von ${inKategorie.length} Artikel` : `${count} Artikel`}
               />
             </ListItemButton>
           </ListItem>
