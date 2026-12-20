@@ -66,7 +66,6 @@ const ContactPage = () => {
       <Helmet>
         <title>Kontakt - Glücksmomente-Manufaktur</title>
         <meta name="description" content="Kontaktinformationen der Glücksmomente-Manufaktur. Erreichen Sie uns für Fragen zu unseren handgemachten Naturkosmetik-Produkten." />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Helmet>
       
       <Container maxWidth="lg" sx={{ py: isMobile ? 3 : 6 }}>

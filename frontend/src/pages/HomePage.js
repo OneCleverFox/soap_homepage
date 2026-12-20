@@ -45,7 +45,6 @@ const HomePage = () => {
       <Helmet>
         <title>Glücksmomente-Manufaktur</title>
         <meta name="description" content="Handgemachte Unikate aus der Glücksmomente Manufaktur: 3D-Drucke, gegossene Werkstücke, Lichtelemente, Plotterarbeiten und Schmuck." />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Helmet>
       
       <Container maxWidth="lg">

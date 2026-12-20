@@ -76,7 +76,6 @@ const ContactPage = () => {
       <Helmet>
         <title>Kontakt - {name}</title>
         <meta name="description" content={`Kontaktinformationen der ${name}. Erreichen Sie uns für Fragen zu unseren handgemachten 3D-Drucken, Werkstücken und Unikaten.`} />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Helmet>
       
       <Container maxWidth="lg" sx={{ py: isMobile ? 3 : 6 }}>
