@@ -372,6 +372,7 @@ const ProductDetailPage = () => {
           <Divider sx={{ my: isMobile ? 2 : 3 }} />
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 1.5 : 2 }}>
+            {product.gramm > 0 && (
             <Box display="flex" alignItems="center">
               <Inventory sx={{ mr: 2, color: 'primary.main', fontSize: isMobile ? 20 : 24 }} />
               <Box>
@@ -379,6 +380,7 @@ const ProductDetailPage = () => {
                 <Typography fontWeight="bold" variant={isMobile ? "body2" : "body1"}>{product.gramm}g</Typography>
               </Box>
             </Box>
+            )}
 
             {/* Kategorie-spezifische Informationen */}
             {[DRUCK3D, DEKO].includes(product.kategorie) ? (

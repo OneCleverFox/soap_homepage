@@ -30,7 +30,8 @@ const portfolioSchema = new mongoose.Schema({
   },
   gramm: {
     type: Number,
-    required: true,
+    // Bei Deko-Unikaten ist das Gewicht optional
+    required: function() { return this.kategorie !== 'deko'; },
     min: 1
   },
   // Erweiterte Konfiguration für Produkte mit zwei Rohseifen

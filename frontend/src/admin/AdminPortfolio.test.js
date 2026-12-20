@@ -87,8 +87,12 @@ test('Neues 3D-Druck-Produkt braucht nur Basisdaten, Verkaufspreis und 3D-Druck-
     expect(portfolioAdminService.create).not.toHaveBeenCalled();
 
     await change('Produktname', 'Drachen-Figur 2');
-    await change('Gewicht (g)', '60');
     await change('Preis (€)', '19.9');
+    await act(async () => { Simulate.click(button('Erstellen')); });
+    expect(portfolioAdminService.create).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Bitte noch ausfüllen: Gewicht (g).');
+
+    await change('Gewicht (g)', '60');
     await change('Farbe', 'Silk Gold');
     await change('Länge (cm)', '10');
     await choose(1, 'PETG');
@@ -167,14 +171,15 @@ test('Neues Deko-Unikat mit festem Endpreis; die Lichterkette ergänzt Batteriea
     expect(field('Sicherheits- und Warnhinweise').value).toContain('Batterien außerhalb der Reichweite von Kindern');
 
     await change('Produktname', 'Holzstern mit Licht');
-    await change('Gewicht (g)', '250');
     await change('Preis (€)', '24.9');
     await change('Material', 'Holz (Kiefer)');
     await change('Batterietyp', '2 × AA');
+    expect(field('Gewicht (g, optional)').required).toBe(false);
     await act(async () => { Simulate.click(button('Erstellen')); });
 
     expect(portfolioAdminService.create).toHaveBeenCalledTimes(1);
     const payload = portfolioAdminService.create.mock.calls[0][0];
+    expect(payload).not.toHaveProperty('gramm');
     expect(payload).toEqual(expect.objectContaining({ kategorie: 'deko', preis: '24.9', seife: '', aroma: '' }));
     expect(payload.dekoDetails).toEqual(expect.objectContaining({ material: 'Holz (Kiefer)', mitBeleuchtung: true, batterietyp: '2 × AA', batterienEnthalten: false }));
     expect(payload.gpsr.verwendungszweck).toBe('Handgefertigter Dekorationsartikel für den Innenbereich.');

@@ -9,6 +9,7 @@ const ZusatzinhaltsstoffeService = require('../../services/zusatzinhaltsstoffeSe
 const { generateArticleNumber } = require('../../services/articleNumberService');
 const { normalizeDruckDetails } = require('../../services/druckDetails');
 const { normalizeDekoDetails } = require('../../services/dekoDetails');
+const { validierungsAntwort } = require('../../services/portfolioValidierung');
 const SumupExportState = require('../../models/SumupExportState');
 const { buildSumupRows, diffAgainstSnapshot, toSumupCsv, snapshotOf } = require('../../services/sumupExport');
 const { cacheManager } = require('../../utils/cacheManager');
@@ -698,7 +699,7 @@ router.post('/', async (req, res) => {
       article_number: articleNumber,
       name,
       seife: seife || '',
-      gramm: parseInt(gramm),
+      gramm: Number.isFinite(parseInt(gramm)) ? parseInt(gramm) : undefined,
       aroma: aroma || '',
       seifenform: seifenform || '',
       zusatz: zusatz || '',
@@ -783,12 +784,7 @@ router.post('/', async (req, res) => {
     console.error('Admin Portfolio Create Error:', error);
     
     if (error.name === 'ValidationError') {
-      const errors = Object.values(error.errors).map(err => err.message);
-      return res.status(400).json({
-        success: false,
-        message: 'Validierungsfehler',
-        errors: errors
-      });
+      return res.status(400).json(validierungsAntwort(error));
     }
 
     res.status(500).json({
@@ -986,12 +982,7 @@ router.put('/:id', async (req, res) => {
     console.error('Admin Portfolio Update Error:', error);
     
     if (error.name === 'ValidationError') {
-      const errors = Object.values(error.errors).map(err => err.message);
-      return res.status(400).json({
-        success: false,
-        message: 'Validierungsfehler',
-        errors: errors
-      });
+      return res.status(400).json(validierungsAntwort(error));
     }
 
     res.status(500).json({

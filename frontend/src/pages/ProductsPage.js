@@ -1206,6 +1206,7 @@ const ProductsPage = React.memo(() => {
                     <Box
                       sx={{ display: "flex", gap: 2, mb: 2, flexWrap: "wrap" }}
                     >
+                      {product.gramm > 0 && (
                       <Box display="flex" alignItems="center">
                         <WeightIcon
                           sx={{
@@ -1218,6 +1219,7 @@ const ProductsPage = React.memo(() => {
                           {product.gramm}g
                         </Typography>
                       </Box>
+                      )}
                     </Box>
 
                     {/* Kategorie-Information */}

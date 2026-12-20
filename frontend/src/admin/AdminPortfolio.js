@@ -763,6 +763,14 @@ const AdminPortfolio = () => {
         return;
       }
 
+      const fehlend = [];
+      if (!String(submitData.name || '').trim()) fehlend.push('Produktname');
+      if (!editingItem && formData.kategorie !== DEKO && !(Number(String(submitData.gramm).replace(',', '.')) > 0)) fehlend.push('Gewicht (g)');
+      if (fehlend.length) {
+        setError(`Bitte noch ausfüllen: ${fehlend.join(', ')}.`);
+        return;
+      }
+
       if (submitData.sale?.isOnSale && !(Number(submitData.sale?.discountPercent) > 0)) {
         setError('Sale ist aktiv, aber der Rabatt steht auf 0 %. Bitte einen Rabatt größer 0 % eintragen oder „Sale aktiv“ ausschalten – sonst erscheint das Produkt weder im Shop noch im WhatsApp-/Meta-Katalog als Sale.');
         return;
@@ -1638,8 +1646,8 @@ const AdminPortfolio = () => {
         <DialogContent sx={{ pt: 3 }}>
           <Grid container spacing={2}>
             {error && (
-              <Grid item xs={12}>
-                <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>
+              <Grid item xs={12} sx={{ position: 'sticky', top: 0, zIndex: 3 }}>
+                <Alert severity="error" variant="filled" onClose={() => setError(null)}>{error}</Alert>
               </Grid>
             )}
             {/* Kategorie Auswahl als erstes */}
@@ -1691,14 +1699,14 @@ const AdminPortfolio = () => {
                 <Grid item xs={12} sm={3}>
                   <TextField
                     fullWidth
-                    label="Gewicht (g)"
+                    label={formData.kategorie === DEKO ? 'Gewicht (g, optional)' : 'Gewicht (g)'}
                     name="gramm"
                     type="number"
                     value={formData.gramm}
                     onChange={handleInputChange}
-                    required
+                    required={formData.kategorie !== DEKO}
                     inputProps={{ min: 1 }}
-                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Gewicht des fertigen Stücks in Gramm (für den Versand)' : 'Gewicht in Gramm'}
+                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Optional – Gewicht des fertigen Stücks in Gramm' : 'Gewicht in Gramm'}
                   />
                 </Grid>
 
