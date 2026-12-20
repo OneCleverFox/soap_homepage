@@ -1293,13 +1293,7 @@ const AdminPortfolio = () => {
             <Alert severity="info" sx={{ mb: 2 }}>
               {sumupChangeCount > 0 && (
                 <>
-                  SumUp: {sumupStatus.neu.length > 0 && `${sumupStatus.neu.length} neu (${shortList(sumupStatus.neu)})`}
-                  {sumupStatus.neu.length > 0 && sumupStatus.geaendert.length > 0 && ' · '}
-                  {sumupStatus.geaendert.length > 0 && `${sumupStatus.geaendert.length} geändert (${shortList(sumupStatus.geaendert)})`}
-                  {sumupStatus.letzterExport
-                    ? ` seit dem letzten Export am ${new Date(sumupStatus.letzterExport).toLocaleDateString('de-DE')}.`
-                    : ' – noch kein SumUp-Export gespeichert.'}
-                  {' '}„SumUp: Änderungen“ herunterladen und in SumUp unter Katalog → Artikel → Weitere Optionen → „Artikel importieren“ hochladen.
+                  SumUp: {sumupChangeCount === 1 ? '1 Produkt ist' : `${sumupChangeCount} Produkte sind`} neu oder geändert – „SumUp: Änderungen“ herunterladen und in SumUp importieren.
                 </>
               )}
               {sumupStatus.entfernt.length > 0 && (

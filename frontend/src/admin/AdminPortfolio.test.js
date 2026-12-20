@@ -260,7 +260,8 @@ test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Änderungs-Export l�
   const root = createRoot(container);
   try {
     await act(async () => { root.render(<AdminPortfolio />); });
-    expect(container.textContent).toContain('SumUp: 1 neu (Holzstern) · 1 geändert (Teelicht) seit dem letzten Export am 1.12.2026.');
+    expect(container.textContent).toContain('SumUp: 2 Produkte sind neu oder geändert – „SumUp: Änderungen“ herunterladen und in SumUp importieren.');
+    expect(container.textContent).not.toContain('Holzstern');
     expect(container.textContent).toContain('in SumUp bitte manuell entfernen: Alte Vase');
     await act(async () => { Simulate.click(button('SumUp: Änderungen (2)')); });
     expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen'), expect.any(Object));
