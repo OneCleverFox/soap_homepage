@@ -38,7 +38,8 @@ import {
   ToggleButtonGroup,
   Skeleton,
   Container,
-  InputAdornment
+  InputAdornment,
+  Tooltip
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -50,12 +51,14 @@ import {
   CameraAlt as CameraIcon,
   FilterList as FilterIcon,
   FileDownload as FileDownloadIcon,
+  Download as DownloadIcon,
   Search as SearchIcon,
   Clear as ClearIcon
 } from '@mui/icons-material';
 import portfolioAdminService from '../services/portfolioAdminService';
 import { getImageUrl, getPlaceholderImage } from '../utils/imageUtils';
 import { shrinkImageForUpload } from '../utils/imageResize';
+import { downloadProduktbild } from '../utils/imageDownload';
 import { invalidateProductsCache } from '../utils/cacheUtils';
 
 // Namenssuche: ohne Groß-/Kleinschreibung und Akzente/Umlaute ("gluckslicht" findet "Glückslicht").
@@ -297,6 +300,21 @@ const AdminPortfolio = () => {
 
   // Bild-Upload States
   const [uploadingImages, setUploadingImages] = useState({});
+  const [downloading, setDownloading] = useState({});
+
+  // Produktbild in Originalqualität herunterladen (z. B. wenn es auf dem Handy nicht mehr vorhanden ist)
+  const handleImageDownload = async (item, art, index) => {
+    const key = art === 'galerie' ? `${item._id}_galerie_${index}` : `${item._id}_hauptbild`;
+    const pfad = art === 'galerie' ? `galerie/${index}` : 'hauptbild';
+    setDownloading((prev) => ({ ...prev, [key]: true }));
+    try {
+      await downloadProduktbild(`${sumupApiBase}/portfolio/${item._id}/${pfad}`, item.name, art === 'galerie' ? `galerie-${index + 1}` : 'hauptbild');
+    } catch (err) {
+      setError(`Bild von „${item.name}“ konnte nicht heruntergeladen werden: ${err.message || 'Unbekannter Fehler'}`);
+    } finally {
+      setDownloading((prev) => ({ ...prev, [key]: false }));
+    }
+  };
 
   // Kategorien für Navigation
   const categories = [
@@ -1457,6 +1475,22 @@ const AdminPortfolio = () => {
                           <DeleteIcon fontSize="small" color="error" />
                         </IconButton>
                       )}
+
+                      {item.bilder?.hauptbild && item.hatHauptbild !== false && (
+                        <Tooltip title="Hauptbild herunterladen">
+                          <span>
+                            <IconButton
+                              size="small"
+                              aria-label="Hauptbild herunterladen"
+                              sx={{ bgcolor: 'rgba(255,255,255,0.9)', '&:hover': { bgcolor: 'white' } }}
+                              disabled={!!downloading[`${item._id}_hauptbild`]}
+                              onClick={() => handleImageDownload(item, 'hauptbild')}
+                            >
+                              <DownloadIcon fontSize="small" color="primary" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
                     </Box>
                   </Box>
                   
@@ -1609,6 +1643,25 @@ const AdminPortfolio = () => {
                               onClick={() => handleImageDelete(item._id, 'galerie', index)}
                             >
                               <DeleteIcon sx={{ fontSize: 10 }} />
+                            </IconButton>
+                            <IconButton
+                              size="small"
+                              aria-label={`Galeriebild ${index + 1} herunterladen`}
+                              title="Herunterladen"
+                              sx={{
+                                position: 'absolute',
+                                bottom: -8,
+                                left: -8,
+                                width: 20,
+                                height: 20,
+                                bgcolor: 'primary.main',
+                                color: 'white',
+                                '&:hover': { bgcolor: 'primary.dark' }
+                              }}
+                              disabled={!!downloading[`${item._id}_galerie_${index}`]}
+                              onClick={() => handleImageDownload(item, 'galerie', index)}
+                            >
+                              <DownloadIcon sx={{ fontSize: 13 }} />
                             </IconButton>
                           </Box>
                         ))}

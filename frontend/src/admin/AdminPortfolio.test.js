@@ -4,6 +4,7 @@ import { act as legacyAct, Simulate } from 'react-dom/test-utils';
 import AdminPortfolio, { metaFeedUrl, metaCatalogIssues, matchesProductName } from './AdminPortfolio';
 import portfolioAdminService from '../services/portfolioAdminService';
 import { shrinkImageForUpload } from '../utils/imageResize';
+import { downloadProduktbild } from '../utils/imageDownload';
 
 jest.mock('../services/portfolioAdminService', () => ({
   __esModule: true,
@@ -23,6 +24,7 @@ jest.mock('../services/portfolioAdminService', () => ({
 }));
 jest.mock('../utils/cacheUtils', () => ({ invalidateProductsCache: jest.fn() }));
 jest.mock('../utils/imageResize', () => ({ shrinkImageForUpload: jest.fn(async (file) => file) }));
+jest.mock('../utils/imageDownload', () => ({ downloadProduktbild: jest.fn() }));
 
 const previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
 const act = React.act || legacyAct;
@@ -247,6 +249,9 @@ test('Galerie-Miniaturen zeigen auf das Backend und fehlende Hauptbilder werden 
     expect(thumbnail.getAttribute('src')).toMatch(/^https?:\/\/[^/]+\/api\/portfolio\/g1\/image\/gallery\/0\?t=1$/);
     const main = container.querySelector('img[alt="Blumenanhänger"]');
     expect(atob(main.getAttribute('src').split(',')[1])).toContain('Kein Hauptbild');
+    expect(container.querySelector('[aria-label="Hauptbild herunterladen"]')).toBeNull();
+    await act(async () => { Simulate.click(container.querySelector('[aria-label="Galeriebild 1 herunterladen"]')); });
+    expect(downloadProduktbild).toHaveBeenCalledWith(expect.stringMatching(/\/portfolio\/g1\/galerie\/0$/), 'Blumenanhänger', 'galerie-1');
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();
