@@ -1232,8 +1232,10 @@ const AdminPortfolio = () => {
   }
 
   return (
-    <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
-      {/* Desktop Sidebar - FIXIERT */}
+    // Die ganze Seite scrollt normal (kein eigener 100vh-Scrollbereich unter der Menüleiste – der hat am Handy
+    // Menüleiste und Kopf oben abgeschnitten, ohne dass man wieder hochscrollen konnte).
+    <Box sx={{ display: 'flex', alignItems: 'flex-start' }}>
+      {/* Desktop Sidebar - bleibt unter der Menüleiste stehen */}
       {!isMobile && (
         <Box sx={{ 
           width: 240, 
@@ -1242,9 +1244,9 @@ const AdminPortfolio = () => {
           borderRight: '1px solid', 
           borderColor: 'divider',
           overflowY: 'auto',
-          height: '100vh',
           position: 'sticky',
-          top: 0
+          top: 'calc(64px + env(safe-area-inset-top))',
+          height: 'calc(100dvh - 64px - env(safe-area-inset-top))'
         }}>
           {renderNavigation()}
         </Box>
@@ -1290,8 +1292,8 @@ const AdminPortfolio = () => {
         {renderNavigation()}
       </Drawer>
 
-      {/* Main Content - SCROLLBAR */}
-      <Box sx={{ flexGrow: 1, p: { xs: 0, sm: 2, md: 3 }, overflowY: 'auto', height: '100vh' }}>
+      {/* Main Content */}
+      <Box sx={{ flexGrow: 1, minWidth: 0, p: { xs: 0, sm: 2, md: 3 } }}>
         <Paper sx={{ p: { xs: 1.5, sm: 2, md: 3 }, m: { xs: 0, sm: 0 }, borderRadius: { xs: 0, sm: 1 } }}>
           {/* Header */}
           <Box sx={{ 
