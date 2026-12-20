@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const { signSessionToken } = require('../services/sessionTokens');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const User = require('../models/User');
@@ -58,17 +58,13 @@ const loginAdmin = async (req, res) => {
         });
       }
 
-      // JWT Token für Admin erstellen
-      const token = jwt.sign(
-        {
-          id: 'admin-ralf',
-          email: ADMIN_USER.email,
-          role: ADMIN_USER.role,
-          permissions: ADMIN_USER.permissions
-        },
-        process.env.JWT_SECRET || 'fallback-secret-key',
-        { expiresIn: '24h' }
-      );
+      // JWT Token für Admin erstellen (1 Stunde, wird bei Aktivität über /auth/refresh verlängert)
+      const token = signSessionToken({
+        id: 'admin-ralf',
+        email: ADMIN_USER.email,
+        role: ADMIN_USER.role,
+        permissions: ADMIN_USER.permissions
+      });
 
       console.log('✅ Erfolgreicher Admin-Login:', email);
 
@@ -274,17 +270,13 @@ const loginAdmin = async (req, res) => {
     }
 
     // JWT Token für Kunde erstellen
-    const token = jwt.sign(
-      { 
-        id: kunde._id.toString(),
-        kundeId: kunde._id,
-        email: kunde.email,
-        kundennummer: kunde.kundennummer,
-        rolle: kunde.rolle || 'kunde'  // Verwende kunde.rolle statt hartcodiert 'kunde'
-      },
-      process.env.JWT_SECRET || 'fallback-secret-key',
-      { expiresIn: '24h' }
-    );
+    const token = signSessionToken({
+      id: kunde._id.toString(),
+      kundeId: kunde._id,
+      email: kunde.email,
+      kundennummer: kunde.kundennummer,
+      rolle: kunde.rolle || 'kunde'  // Verwende kunde.rolle statt hartcodiert 'kunde'
+    });
 
     console.log('✅ Erfolgreicher Kunden-Login:', email);
 

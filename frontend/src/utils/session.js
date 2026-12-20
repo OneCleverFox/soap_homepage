@@ -4,16 +4,24 @@
 export const SESSION_EXPIRED_PARAM = 'abgelaufen';
 export const RETURN_TO_PARAM = 'weiter';
 
-// Liest die Ablaufzeit (ms) aus dem JWT; ohne lesbares "exp" läuft das Token aus Sicht des Frontends nicht ab.
-export const getTokenExpiry = (token) => {
+const decodePayload = (token) => {
   try {
     const payload = String(token || '').split('.')[1];
-    if (!payload) return null;
-    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-    return Number.isFinite(json.exp) ? json.exp * 1000 : null;
+    return payload ? JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) : null;
   } catch {
     return null;
   }
+};
+
+// Liest die Ablaufzeit (ms) aus dem JWT; ohne lesbares "exp" läuft das Token aus Sicht des Frontends nicht ab.
+export const getTokenExpiry = (token) => {
+  const exp = decodePayload(token)?.exp;
+  return Number.isFinite(exp) ? exp * 1000 : null;
+};
+
+export const getTokenIssuedAt = (token) => {
+  const iat = decodePayload(token)?.iat;
+  return Number.isFinite(iat) ? iat * 1000 : null;
 };
 
 export const isTokenExpired = (token, now = Date.now()) => {
@@ -96,4 +104,37 @@ export const watchTokenExpiry = (token, onExpired = expireSession) => {
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('focus', check);
   };
+};
+
+// Inaktivitäts-Timeout: Bei Aktivität (Klick, Tastatur, Scrollen, Touch) wird das Token höchstens alle 5 Minuten
+// verlängert. Ohne Aktivität läuft es ab (Admin: nach 1 Stunde) und watchTokenExpiry meldet ab.
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+export const REFRESH_MIN_AGE_MS = 5 * 60 * 1000;
+
+export const startSessionKeepAlive = ({ apiBase, onRefreshed } = {}) => {
+  let inFlight = false;
+  const onActivity = async () => {
+    const token = localStorage.getItem('token');
+    const issuedAt = getTokenIssuedAt(token);
+    if (!token || inFlight || isTokenExpired(token) || !issuedAt || Date.now() - issuedAt < REFRESH_MIN_AGE_MS) return;
+    inFlight = true;
+    try {
+      const response = await window.fetch(`${apiBase}/auth/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const body = response.ok ? await response.json() : null;
+      // Nur übernehmen, wenn in der Zwischenzeit niemand ab- oder neu angemeldet hat
+      if (body?.token && localStorage.getItem('token') === token) {
+        localStorage.setItem('token', body.token);
+        if (onRefreshed) onRefreshed(body.token);
+      }
+    } catch (error) {
+      console.warn('Sitzung konnte nicht verlängert werden:', error);
+    } finally {
+      inFlight = false;
+    }
+  };
+  ACTIVITY_EVENTS.forEach((type) => window.addEventListener(type, onActivity, { passive: true }));
+  return () => ACTIVITY_EVENTS.forEach((type) => window.removeEventListener(type, onActivity));
 };

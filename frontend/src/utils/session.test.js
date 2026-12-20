@@ -4,6 +4,7 @@ import {
   safeReturnPath,
   handleUnauthorized,
   installFetchSessionGuard,
+  startSessionKeepAlive,
   watchTokenExpiry
 } from './session';
 
@@ -77,5 +78,31 @@ test('Ablauf-Überwachung meldet zum Ablaufzeitpunkt ab', () => {
     stop();
   } finally {
     jest.useRealTimers();
+  }
+});
+
+test('Aktivität verlängert die Sitzung höchstens alle 5 Minuten; ohne Aktivität keine Verlängerung', async () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const tokenWith = (iat, exp) => `h.${btoa(JSON.stringify({ id: 'admin', role: 'admin', iat, exp })).replace(/=+$/, '')}.s`;
+  const jung = tokenWith(nowSec - 60, nowSec + 3540);
+  const alt = tokenWith(nowSec - 600, nowSec + 3000);
+  const neu = tokenWith(nowSec, nowSec + 3600);
+  window.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, token: neu }) }));
+  const onRefreshed = jest.fn();
+  const stop = startSessionKeepAlive({ apiBase: '/api', onRefreshed });
+  try {
+    localStorage.setItem('token', jung);
+    window.dispatchEvent(new Event('keydown'));
+    await Promise.resolve();
+    expect(window.fetch).not.toHaveBeenCalled();
+
+    localStorage.setItem('token', alt);
+    window.dispatchEvent(new Event('pointerdown'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(window.fetch).toHaveBeenCalledWith('/api/auth/refresh', { method: 'POST', headers: { Authorization: `Bearer ${alt}` } });
+    expect(localStorage.getItem('token')).toBe(neu);
+    expect(onRefreshed).toHaveBeenCalledWith(neu);
+  } finally {
+    stop();
   }
 });

@@ -1,6 +1,7 @@
 const express = require('express');
 const { loginAdmin, validateToken, logout, registerUser, debugRegister, verifyEmail, resendVerification, forgotPassword, resetPassword, getProfile, updateProfile, deleteAccount } = require('../controllers/authController');
 const { auth, authenticateToken } = require('../middleware/auth');
+const { refreshSessionToken } = require('../services/sessionTokens');
 
 const router = express.Router();
 
@@ -151,6 +152,17 @@ router.post('/reset-password/:token', resetPassword);
 // @desc    Token validieren
 // @access  Private
 router.get('/validate', authenticateToken, validateToken);
+
+// @route   POST /api/auth/refresh
+// @desc    Verlängert eine noch gültige Sitzung (die Oberfläche ruft das bei Aktivität auf; bei Inaktivität läuft das Token ab)
+// @access  Private
+router.post('/refresh', authenticateToken, (req, res) => {
+  const token = refreshSessionToken(req.user);
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Sitzung abgelaufen – Token bitte neu anmelden' });
+  }
+  res.json({ success: true, token });
+});
 
 // @route   GET /api/auth/profile
 // @desc    Benutzer-Profil abrufen
