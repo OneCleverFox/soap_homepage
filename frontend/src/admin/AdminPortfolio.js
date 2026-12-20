@@ -1256,8 +1256,8 @@ const AdminPortfolio = () => {
           onClick={() => setMobileMenuOpen(true)}
           sx={{ 
             position: 'fixed', 
-            top: 70, 
-            left: 16, 
+            top: 'calc(70px + env(safe-area-inset-top))', 
+            left: 'calc(16px + env(safe-area-inset-left))', 
             zIndex: 1000,
             bgcolor: 'primary.main',
             color: 'white',

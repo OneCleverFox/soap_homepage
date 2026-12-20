@@ -18,6 +18,9 @@ body {
   background-color: #FEFDFB;
   color: #2C2C2C;
   line-height: 1.6;
+  /* Querformat: Inhalt nicht unter Notch/abgerundete Ecken (viewport-fit=cover) */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 code {

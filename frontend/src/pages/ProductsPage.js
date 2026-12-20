@@ -941,8 +941,8 @@ const ProductsPage = React.memo(() => {
           size="small"
           sx={{
             position: "fixed",
-            top: 72, // Unter der Navbar mit mehr Abstand
-            left: 12, // Etwas weniger Abstand zum Rand
+            top: "calc(72px + env(safe-area-inset-top))", // Unter der Navbar (inkl. Statusleiste)
+            left: "calc(12px + env(safe-area-inset-left))",
             zIndex: 1000, // Unter der Navbar aber über Content
           }}
           onClick={() => setMobileDrawerOpen(true)}
@@ -962,6 +962,8 @@ const ProductsPage = React.memo(() => {
             maxWidth: 300, // Maximal 300px auf größeren Bildschirmen
             minWidth: 250, // Mindestens 250px für Lesbarkeit
             p: 3,
+            pt: "calc(24px + env(safe-area-inset-top))",
+            pb: "calc(24px + env(safe-area-inset-bottom))",
           },
         }}
       >

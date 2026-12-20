@@ -181,6 +181,7 @@ const CookieConsent = () => {
             right: 0,
             zIndex: 9999,
             p: 3,
+            pb: 'calc(24px + env(safe-area-inset-bottom))',
             borderRadius: '16px 16px 0 0',
             bgcolor: 'background.paper',
             borderTop: '3px solid',

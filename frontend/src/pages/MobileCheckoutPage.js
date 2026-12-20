@@ -711,6 +711,7 @@ const MobileCheckoutPage = () => {
         left: 0,
         right: 0,
         p: 2,
+        pb: 'calc(16px + env(safe-area-inset-bottom))',
         zIndex: 1200
       }}
     >

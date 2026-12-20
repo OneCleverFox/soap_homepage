@@ -99,6 +99,27 @@ const theme = createTheme({
     },
   },
   components: {
+    // Safe Areas (Statusleiste, Notch, Home-Leiste): Kopfleisten, Seitenmenüs und Vollbild-Dialoge halten diese Bereiche frei,
+    // damit nichts unter Uhrzeit/Akku bzw. der Home-Leiste liegt (index.html: viewport-fit=cover).
+    MuiAppBar: {
+      styleOverrides: {
+        positionSticky: { paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' },
+        positionFixed: { paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' },
+      },
+    },
+    MuiDrawer: {
+      styleOverrides: {
+        paperAnchorLeft: { paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)' },
+        paperAnchorRight: { paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' },
+        paperAnchorTop: { paddingTop: 'env(safe-area-inset-top)' },
+        paperAnchorBottom: { paddingBottom: 'env(safe-area-inset-bottom)' },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paperFullScreen: { paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' },
+      },
+    },
     MuiButton: {
       styleOverrides: {
         root: {
