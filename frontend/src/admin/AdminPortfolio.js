@@ -37,7 +37,8 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Skeleton,
-  Container
+  Container,
+  InputAdornment
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -48,12 +49,27 @@ import {
   Category,
   CameraAlt as CameraIcon,
   FilterList as FilterIcon,
-  FileDownload as FileDownloadIcon
+  FileDownload as FileDownloadIcon,
+  Search as SearchIcon,
+  Clear as ClearIcon
 } from '@mui/icons-material';
 import portfolioAdminService from '../services/portfolioAdminService';
 import { getImageUrl, getPlaceholderImage } from '../utils/imageUtils';
 import { shrinkImageForUpload } from '../utils/imageResize';
 import { invalidateProductsCache } from '../utils/cacheUtils';
+
+// Namenssuche: ohne Groß-/Kleinschreibung und Akzente/Umlaute ("gluckslicht" findet "Glückslicht").
+const normalizeSearchText = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/ß/g, 'ss')
+  .toLowerCase()
+  .trim();
+
+export const matchesProductName = (name, searchTerm) => {
+  const term = normalizeSearchText(searchTerm);
+  return !term || normalizeSearchText(name).includes(term);
+};
 
 // Gründe, warum ein aktives Produkt nicht in den WhatsApp-/Meta-Katalog übertragen wird (gleiche Regeln wie der Feed).
 export const metaCatalogIssues = (item) => {
@@ -106,6 +122,7 @@ const AdminPortfolio = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState('alle'); // 'alle', 'aktiv', 'inaktiv'
   const [saleFilter, setSaleFilter] = useState('alle'); // 'alle', 'sale'
+  const [searchTerm, setSearchTerm] = useState('');
 
   // Options für Dropdowns
   const [seifenOptions, setSeifenOptions] = useState([]);
@@ -363,9 +380,13 @@ const AdminPortfolio = () => {
     if (saleFilter === 'sale') {
       filtered = filtered.filter(item => !!item.sale?.isOnSale);
     }
+
+    if (searchTerm.trim()) {
+      filtered = filtered.filter(item => matchesProductName(item.name, searchTerm));
+    }
     
     setFilteredItems(filtered);
-  }, [portfolioItems, selectedCategory, statusFilter, saleFilter]);
+  }, [portfolioItems, selectedCategory, statusFilter, saleFilter, searchTerm]);
 
   const loadPortfolioItems = async (silent = false) => {
     try {
@@ -971,6 +992,37 @@ const AdminPortfolio = () => {
   // Render Navigation
   const renderNavigation = () => (
     <List>
+      {/* Suche nach Produktname */}
+      <ListItem sx={{ px: 2, pt: 2, pb: 0 }}>
+        <TextField
+          fullWidth
+          size="small"
+          type="search"
+          placeholder="Produktname suchen"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          onKeyDown={(e) => {
+            // Mobil: Enter/„Suchen“ schließt das Filter-Menü und zeigt die Treffer
+            if (e.key === 'Enter' && isMobile) setMobileMenuOpen(false);
+          }}
+          inputProps={{ 'aria-label': 'Produktname suchen', enterKeyHint: 'search' }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" />
+              </InputAdornment>
+            ),
+            endAdornment: searchTerm ? (
+              <InputAdornment position="end">
+                <IconButton size="small" aria-label="Suche löschen" onClick={() => setSearchTerm('')}>
+                  <ClearIcon fontSize="small" />
+                </IconButton>
+              </InputAdornment>
+            ) : null
+          }}
+        />
+      </ListItem>
+
       {/* Status Filter ganz oben */}
       <ListItem sx={{ flexDirection: 'column', alignItems: 'stretch', px: 2, py: 2 }}>
         <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 1.5 }}>
@@ -1167,6 +1219,17 @@ const AdminPortfolio = () => {
                  categories.find(c => c.id === selectedCategory)?.label} 
                 ({filteredItems.length} Artikel)
               </Typography>
+              {searchTerm.trim() && (
+                <Chip
+                  icon={<SearchIcon />}
+                  label={`Suche: „${searchTerm.trim()}“`}
+                  onDelete={() => setSearchTerm('')}
+                  size="small"
+                  color="primary"
+                  variant="outlined"
+                  sx={{ mt: 0.5 }}
+                />
+              )}
             </Box>
             <Box sx={{ display: 'flex', gap: 1, flexDirection: { xs: 'column', sm: 'row' }, width: { xs: '100%', sm: 'auto' } }}>
               <Button
@@ -1540,11 +1603,18 @@ const AdminPortfolio = () => {
                 Keine Produkte gefunden
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                {selectedCategory === 'alle' 
+                {searchTerm.trim()
+                  ? `Kein Produktname enthält „${searchTerm.trim()}“.`
+                  : selectedCategory === 'alle' 
                   ? 'Es wurden noch keine Produkte erstellt.' 
                   : `Keine Produkte in der Kategorie "${categories.find(c => c.id === selectedCategory)?.label}" gefunden.`
                 }
               </Typography>
+              {searchTerm.trim() ? (
+                <Button variant="outlined" startIcon={<ClearIcon />} onClick={() => setSearchTerm('')} sx={{ mt: 2 }}>
+                  Suche löschen
+                </Button>
+              ) : (
               <Button 
                 variant="outlined" 
                 startIcon={<AddIcon />} 
@@ -1553,6 +1623,7 @@ const AdminPortfolio = () => {
               >
                 Erstes Produkt erstellen
               </Button>
+              )}
             </Box>
           )}
         </Paper>

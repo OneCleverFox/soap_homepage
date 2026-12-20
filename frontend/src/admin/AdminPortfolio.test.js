@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act as legacyAct, Simulate } from 'react-dom/test-utils';
-import AdminPortfolio, { metaFeedUrl, metaCatalogIssues } from './AdminPortfolio';
+import AdminPortfolio, { metaFeedUrl, metaCatalogIssues, matchesProductName } from './AdminPortfolio';
 import portfolioAdminService from '../services/portfolioAdminService';
 import { shrinkImageForUpload } from '../utils/imageResize';
 
@@ -291,6 +291,36 @@ test('Mehrere Galeriebilder werden nacheinander hochgeladen; Fehler zeigen den G
     expect(shrinkImageForUpload.mock.calls.map(([file]) => file.name)).toEqual(['eins.jpg', 'zwei.jpg']);
     expect(portfolioAdminService.uploadImage.mock.calls[1][1].get('image').name).toBe('zwei.jpg');
     expect(container.textContent).toContain('Bild „zwei.jpg“ konnte nicht hochgeladen werden: Das Bild ist größer als 10 MB.');
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('Die Suche filtert nur nach dem Produktnamen, unabhängig von Groß-/Kleinschreibung und Umlauten', async () => {
+  expect(matchesProductName('Glückslicht (rund)', 'gluckslicht')).toBe(true);
+  expect(matchesProductName('Glückslicht (rund)', '  RUND ')).toBe(true);
+  expect(matchesProductName('Teelicht', 'Holz')).toBe(false);
+  portfolioAdminService.getAll.mockResolvedValue({ data: [
+    { _id: 'a', kategorie: 'werkstuck', name: 'Glückslicht (rund)', gramm: 100, preis: 5, aktiv: true, beschreibung: { kurz: 'Holz' } },
+    { _id: 'b', kategorie: 'werkstuck', name: 'Teelicht Lotus', gramm: 80, preis: 3, aktiv: true, beschreibung: { kurz: 'Glückslicht-Ersatz' } },
+    { _id: 'c', kategorie: 'druck3d', name: 'Lesezeichen Herz', gramm: 7, preis: 4, aktiv: true }
+  ] });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const cardNames = () => Array.from(container.querySelectorAll('.MuiCard-root h3')).map((h) => h.textContent);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    expect(cardNames()).toHaveLength(3);
+    const search = container.querySelector('input[aria-label="Produktname suchen"]');
+    await act(async () => { Simulate.change(search, { target: { value: 'gluckslicht' } }); });
+    expect(cardNames()).toEqual(['Glückslicht (rund)']);
+    expect(container.textContent).toContain('Suche: „gluckslicht“');
+    await act(async () => { Simulate.change(search, { target: { value: 'xyz' } }); });
+    expect(container.textContent).toContain('Kein Produktname enthält „xyz“.');
+    await act(async () => { Simulate.click(button('Suche löschen')); });
+    expect(cardNames()).toHaveLength(3);
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();
