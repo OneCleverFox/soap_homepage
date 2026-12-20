@@ -41,7 +41,9 @@ export async function shrinkImageForUpload(file, { maxDimension = MAX_UPLOAD_DIM
     const sourceWidth = image.width || image.naturalWidth;
     const sourceHeight = image.height || image.naturalHeight;
     const { width, height } = targetSize(sourceWidth, sourceHeight, maxDimension);
-    if (width === sourceWidth && file.size <= KLEIN_GENUG_BYTES) return file;
+    // Nur JPEG und PNG dürfen unverändert bleiben – WebP, HEIC & Co. akzeptiert z. B. der Meta-/WhatsApp-Katalog nicht
+    const formatPasst = ['image/jpeg', 'image/png'].includes(file.type);
+    if (formatPasst && width === sourceWidth && file.size <= KLEIN_GENUG_BYTES) return file;
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -53,7 +55,7 @@ export async function shrinkImageForUpload(file, { maxDimension = MAX_UPLOAD_DIM
     if (typeof image.close === 'function') image.close();
 
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-    if (!blob || blob.size >= file.size) return file;
+    if (!blob || (formatPasst && blob.size >= file.size)) return file;
     const name = String(file.name || 'bild').replace(/\.[^.]+$/, '') + '.jpg';
     return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() });
   } catch (error) {
