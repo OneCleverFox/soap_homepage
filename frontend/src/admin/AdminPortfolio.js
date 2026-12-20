@@ -88,6 +88,7 @@ export const metaFeedUrl = (apiBase = process.env.REACT_APP_API_URL || '/api', o
 import {
   DRUCK3D,
   DEKO,
+  LEBENSMITTEL_HINWEIS,
   FIXED_PRICE_CATEGORIES,
   emptyDekoDetails,
   dekoDetailsToForm,
@@ -548,13 +549,13 @@ const AdminPortfolio = () => {
             verwendungszweck: 'Dekorationsartikel für Erwachsene.',
             zielgruppe: 'Nicht geeignet für Kinder unter 14 Jahren.',
             warnhinweise:
-              'Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\nNur zur dekorativen Verwendung bestimmt.',
+              `Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\n${LEBENSMITTEL_HINWEIS}\nNur zur dekorativen Verwendung bestimmt.`,
           },
           schmuck: {
             verwendungszweck: 'Modeschmuck für Erwachsene, dekoratives Tragen am Körper.',
             zielgruppe: 'Nicht geeignet für Kinder unter 14 Jahren.',
             warnhinweise:
-              'Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\nBei Hautreaktionen oder allergischen Reaktionen sofort ablegen und ärztlichen Rat einholen.\nNicht beim Schlafen, Duschen, Baden oder Sport tragen.',
+              `Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\n${LEBENSMITTEL_HINWEIS}\nBei Hautreaktionen oder allergischen Reaktionen sofort ablegen und ärztlichen Rat einholen.\nNicht beim Schlafen, Duschen, Baden oder Sport tragen.`,
           },
         };
         const defaults = gpsrDefaults[processedValue];
@@ -2661,7 +2662,7 @@ const AdminPortfolio = () => {
                       formData.kategorie === 'schmuck'
                         ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht für Kinder unter 14 Jahren. Bei Hautreaktionen sofort ablegen.'
                         : formData.kategorie === DRUCK3D
-                        ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht für Lebensmittelkontakt. Nicht hohen Temperaturen aussetzen.'
+                        ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht lebensmittelecht. Nicht hohen Temperaturen aussetzen.'
                         : formData.kategorie === DEKO
                         ? 'Wird je nach Lichterkette automatisch ergänzt (Batterie-Hinweise); eigene Zeilen bleiben erhalten.'
                         : 'z. B. Nur zur äußerlichen Anwendung. Bei Kontakt mit Augen sofort mit Wasser spülen. Außerhalb der Reichweite von Kindern aufbewahren.'

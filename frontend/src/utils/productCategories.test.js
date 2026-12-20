@@ -1,4 +1,6 @@
 import {
+  LEBENSMITTEL_HINWEIS,
+  composeDekoWarnhinweise,
   DEKO_BELEUCHTUNG_HINWEISE,
   applyDekoBeleuchtung,
   dekoDetailsRows,
@@ -111,4 +113,13 @@ test('Die Detailseite zeigt Lichterkette und Batterien nur bei Deko-Unikaten mit
       { label: 'Batterien', value: '2 × AA – nicht im Lieferumfang enthalten' }
     ]);
   expect(dekoDetailsRows({ material: 'Holz', mitBeleuchtung: false, batterietyp: 'AA' }).map((row) => row.label)).toEqual(['Material']);
+});
+
+test('Jede Kategorie-Vorbelegung enthält den Lebensmittel-Hinweis genau einmal – auch wenn noch die alte Formulierung gespeichert ist', () => {
+  const alt = 'Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nNicht für den Kontakt mit Lebensmitteln bestimmt.\nEigener Hinweis';
+  const druck = composeWarnhinweise(alt, { material: 'PLA', nichtFuerKinder: true }).split('\n');
+  expect(druck.filter((zeile) => /Lebensmittel/.test(zeile))).toEqual([LEBENSMITTEL_HINWEIS]);
+  expect(druck).toContain('Eigener Hinweis');
+  const deko = composeDekoWarnhinweise(alt, { mitBeleuchtung: false }).split('\n');
+  expect(deko.filter((zeile) => /Lebensmittel/.test(zeile))).toEqual([LEBENSMITTEL_HINWEIS]);
 });

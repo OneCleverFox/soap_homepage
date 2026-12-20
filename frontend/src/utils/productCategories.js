@@ -74,7 +74,10 @@ export const KINDER_HINWEISE = [
   'Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.',
   'Kleinteile – Erstickungsgefahr!'
 ];
-export const DRUCK_ALLGEMEINE_HINWEISE = ['Nicht für den Kontakt mit Lebensmitteln bestimmt.'];
+// Keines der Produkte ist lebensmittelecht (EU-VO 1935/2004): der Hinweis gehört in jede Kategorie.
+export const LEBENSMITTEL_HINWEIS = 'Nicht lebensmittelecht – nicht für den direkten Kontakt mit Lebensmitteln geeignet.';
+const LEBENSMITTEL_HINWEIS_ALT = 'Nicht für den Kontakt mit Lebensmitteln bestimmt.';
+export const DRUCK_ALLGEMEINE_HINWEISE = [LEBENSMITTEL_HINWEIS];
 export const DRUCK_VERWENDUNGSZWECK = 'Dekorations- bzw. Gebrauchsgegenstand aus dem 3D-Druck für Erwachsene.';
 
 export const emptyDruckDetails = () => ({
@@ -119,6 +122,7 @@ export const druckDetailsRows = (details, abmessungen) => [
 const managedLines = () => new Set([
   ...KINDER_HINWEISE,
   ...DRUCK_ALLGEMEINE_HINWEISE,
+  LEBENSMITTEL_HINWEIS_ALT,
   ...Object.values(DRUCK_MATERIAL_PROFILES).flatMap((profile) => profile.hinweise)
 ]);
 
@@ -186,6 +190,7 @@ export const applyNichtFuerKinder = (form, nichtFuerKinder) => ({
 
 export const DEKO_VERWENDUNGSZWECK = 'Handgefertigter Dekorationsartikel für den Innenbereich.';
 export const DEKO_ALLGEMEINE_HINWEISE = [
+  LEBENSMITTEL_HINWEIS,
   'Nur zur dekorativen Verwendung im Innenbereich bestimmt.',
   'Von offenem Feuer und Hitzequellen fernhalten.'
 ];
@@ -237,7 +242,7 @@ export const dekoDetailsRows = (details, abmessungen) => {
 
 // Setzt die automatisch verwalteten Deko-Warnhinweise neu zusammen; selbst geschriebene Zeilen bleiben erhalten.
 export const composeDekoWarnhinweise = (current, { mitBeleuchtung }) => {
-  const managed = new Set([...KINDER_HINWEISE, ...DEKO_ALLGEMEINE_HINWEISE, ...DEKO_BELEUCHTUNG_HINWEISE]);
+  const managed = new Set([...KINDER_HINWEISE, ...DEKO_ALLGEMEINE_HINWEISE, ...DEKO_BELEUCHTUNG_HINWEISE, LEBENSMITTEL_HINWEIS_ALT]);
   const custom = String(current || '').split('\n').map((line) => line.trim()).filter((line) => line && !managed.has(line));
   return [
     ...KINDER_HINWEISE,

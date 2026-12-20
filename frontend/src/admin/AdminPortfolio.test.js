@@ -79,6 +79,7 @@ test('Neues 3D-Druck-Produkt braucht nur Basisdaten, Verkaufspreis und 3D-Druck-
     await act(async () => { Simulate.click(button('Neues Produkt')); });
     await choose(0, '3D-Druck');
     expect(document.body.textContent).toContain('3D-Druck-Details');
+    expect(field('Sicherheits- und Warnhinweise').value).toContain('Nicht lebensmittelecht');
     expect(document.body.textContent).not.toContain('Seife-Konfiguration');
     expect(field('Preis (€)').disabled).toBe(false);
 
@@ -155,6 +156,7 @@ test('Neues Deko-Unikat mit festem Endpreis; die Lichterkette ergänzt Batteriea
     expect(field('Preis (€)').disabled).toBe(false);
     expect(document.querySelector('input[name="dekoDetails.batterietyp"]')).toBeNull();
     expect(field('Sicherheits- und Warnhinweise').value).toContain('Von offenem Feuer');
+    expect(field('Sicherheits- und Warnhinweise').value).toContain('Nicht lebensmittelecht');
     expect(field('Sicherheits- und Warnhinweise').value).not.toContain('Batterien');
 
     await act(async () => { Simulate.click(button('Erstellen')); });
