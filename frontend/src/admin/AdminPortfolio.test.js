@@ -253,8 +253,12 @@ test('Galerie-Miniaturen zeigen auf das Backend und fehlende Hauptbilder werden 
   }
 });
 
-test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Änderungs-Export lädt nur diese', async () => {
-  const status = { letzterExport: '2026-12-01T10:00:00Z', neu: ['Holzstern'], geaendert: ['Teelicht'], entfernt: ['Alte Vase'] };
+test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Export fragt nach Kategorien und lädt nur diese', async () => {
+  localStorage.removeItem('sumupExportKategorien');
+  const status = {
+    letzterExport: '2026-12-01T10:00:00Z', neu: ['Holzstern'], geaendert: ['Teelicht', 'Lavendelseife'], entfernt: ['Alte Vase'],
+    proKategorie: { deko: { gesamt: 2, neu: 1, geaendert: 0 }, werkstuck: { gesamt: 5, neu: 0, geaendert: 1 }, seife: { gesamt: 17, neu: 0, geaendert: 1 } }
+  };
   global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('sumup-status')
     ? { ok: true, json: () => Promise.resolve({ success: true, data: status }) }
     : String(url).includes('sumup-csv')
@@ -267,12 +271,19 @@ test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Änderungs-Export l�
   const root = createRoot(container);
   try {
     await act(async () => { root.render(<AdminPortfolio />); });
+    // Seifen sind standardmäßig nicht gewählt und zählen daher nicht mit
     expect(container.textContent).toContain('SumUp: 2 Produkte sind neu oder geändert – „SumUp: Änderungen“ herunterladen und in SumUp importieren.');
     expect(container.textContent).not.toContain('Holzstern');
     expect(container.textContent).toContain('in SumUp bitte manuell entfernen: Alte Vase');
     await act(async () => { Simulate.click(button('SumUp: Änderungen (2)')); });
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen'), expect.any(Object));
+    expect(document.body.textContent).toContain('Deko-Unikate (1 neu/geändert)');
+    const werkstuecke = Array.from(document.querySelectorAll('[role="dialog"] label')).find((l) => l.textContent.startsWith('Werkstücke'));
+    await act(async () => { Simulate.change(werkstuecke.querySelector('input'), { target: { checked: false } }); });
+    expect(JSON.parse(localStorage.getItem('sumupExportKategorien'))).toEqual(['druck3d', 'deko', 'schmuck']);
+    await act(async () => { Simulate.click(button('CSV herunterladen')); });
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen&kategorien=druck3d,deko,schmuck'), expect.any(Object));
   } finally {
+    localStorage.removeItem('sumupExportKategorien');
     await act(async () => { root.unmount(); });
     container.remove();
   }

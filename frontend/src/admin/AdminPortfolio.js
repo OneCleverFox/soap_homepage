@@ -85,6 +85,15 @@ export const metaFeedUrl = (apiBase = process.env.REACT_APP_API_URL || '/api', o
   const base = /^https?:\/\//.test(apiBase) ? apiBase : `${origin}${apiBase.startsWith('/') ? '' : '/'}${apiBase}`;
   return `${base.replace(/\/+$/, '')}/feeds/meta-katalog.csv`;
 };
+
+const SUMUP_KATEGORIEN_KEY = 'sumupExportKategorien';
+const SUMUP_KATEGORIEN = [
+  { id: 'werkstuck', label: 'Werkstücke' },
+  { id: 'druck3d', label: '3D-Druck' },
+  { id: 'deko', label: 'Deko-Unikate' },
+  { id: 'schmuck', label: 'Schmuck' },
+  { id: 'seife', label: 'Seifen' }
+];
 import {
   DRUCK3D,
   DEKO,
@@ -153,7 +162,26 @@ const AdminPortfolio = () => {
   // SumUp hat keine Artikel-Schnittstelle: Der Export merkt sich den exportierten Stand, damit nur Änderungen importiert werden müssen.
   const [sumupStatus, setSumupStatus] = useState(null);
   const sumupApiBase = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
-  const sumupChangeCount = sumupStatus ? sumupStatus.neu.length + sumupStatus.geaendert.length : 0;
+  // Gewählte Kategorien für den SumUp-Export (gemerkt im Browser; Seifen standardmäßig nicht, da nicht mehr im Verkauf)
+  const [sumupKategorien, setSumupKategorien] = useState(() => {
+    try {
+      const gespeichert = JSON.parse(localStorage.getItem(SUMUP_KATEGORIEN_KEY));
+      if (Array.isArray(gespeichert) && gespeichert.length) return gespeichert;
+    } catch { /* Standard verwenden */ }
+    return SUMUP_KATEGORIEN.filter((k) => k.id !== 'seife').map((k) => k.id);
+  });
+  const [sumupDialog, setSumupDialog] = useState({ open: false, nurAenderungen: true });
+  const sumupAenderungenIn = (kategorien) => {
+    if (!sumupStatus) return 0;
+    if (!sumupStatus.proKategorie) return sumupStatus.neu.length + sumupStatus.geaendert.length;
+    return kategorien.reduce((summe, k) => summe + (sumupStatus.proKategorie[k]?.neu || 0) + (sumupStatus.proKategorie[k]?.geaendert || 0), 0);
+  };
+  const sumupChangeCount = sumupAenderungenIn(sumupKategorien);
+  const toggleSumupKategorie = (id) => setSumupKategorien((aktuell) => {
+    const neu = aktuell.includes(id) ? aktuell.filter((k) => k !== id) : [...aktuell, id];
+    localStorage.setItem(SUMUP_KATEGORIEN_KEY, JSON.stringify(neu));
+    return neu;
+  });
   const shortList = (names) => (names.length > 8 ? `${names.slice(0, 8).join(', ')} und ${names.length - 8} weitere` : names.join(', '));
   const loadSumupStatus = async () => {
     try {
@@ -167,9 +195,10 @@ const AdminPortfolio = () => {
       console.error('SumUp-Status konnte nicht geladen werden:', err);
     }
   };
-  const downloadSumupCsv = async (onlyChanges) => {
+  const downloadSumupCsv = async (onlyChanges, kategorien = sumupKategorien) => {
     try {
-      const response = await fetch(`${sumupApiBase}/admin/portfolio/export/sumup-csv?all=1&images=0${onlyChanges ? '&nur=aenderungen' : ''}`, {
+      const teilauswahl = kategorien.length < SUMUP_KATEGORIEN.length ? `&kategorien=${kategorien.join(',')}` : '';
+      const response = await fetch(`${sumupApiBase}/admin/portfolio/export/sumup-csv?all=1&images=0${onlyChanges ? '&nur=aenderungen' : ''}${teilauswahl}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       if (!response.ok) throw new Error('Export fehlgeschlagen');
@@ -1248,7 +1277,7 @@ const AdminPortfolio = () => {
                 size={isMobile ? 'small' : 'medium'}
                 fullWidth={isMobile}
                 disabled={sumupStatus !== null && sumupChangeCount === 0}
-                onClick={() => downloadSumupCsv(true)}
+                onClick={() => setSumupDialog({ open: true, nurAenderungen: true })}
               >
                 {sumupStatus === null ? 'SumUp: Änderungen' : `SumUp: Änderungen (${sumupChangeCount})`}
               </Button>
@@ -1257,7 +1286,7 @@ const AdminPortfolio = () => {
                 startIcon={<FileDownloadIcon />}
                 size={isMobile ? 'small' : 'medium'}
                 fullWidth={isMobile}
-                onClick={() => downloadSumupCsv(false)}
+                onClick={() => setSumupDialog({ open: true, nurAenderungen: false })}
               >
                 SumUp: alle
               </Button>
@@ -2738,6 +2767,51 @@ const AdminPortfolio = () => {
           </Button>
           <Button onClick={handleSubmit} color="primary" variant="contained">
             {editingItem ? 'Aktualisieren' : 'Erstellen'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* SumUp-Export: Kategorien wählen */}
+      <Dialog open={sumupDialog.open} onClose={() => setSumupDialog((d) => ({ ...d, open: false }))} maxWidth="xs" fullWidth>
+        <DialogTitle>SumUp-Export</DialogTitle>
+        <DialogContent>
+          <ToggleButtonGroup
+            exclusive
+            fullWidth
+            size="small"
+            value={sumupDialog.nurAenderungen ? 'aenderungen' : 'alle'}
+            onChange={(e, wert) => wert && setSumupDialog((d) => ({ ...d, nurAenderungen: wert === 'aenderungen' }))}
+            sx={{ mb: 2 }}
+          >
+            <ToggleButton value="aenderungen">Nur Änderungen</ToggleButton>
+            <ToggleButton value="alle">Alle Produkte</ToggleButton>
+          </ToggleButtonGroup>
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Kategorien</Typography>
+          {SUMUP_KATEGORIEN.map(({ id, label }) => {
+            const info = sumupStatus?.proKategorie ? (sumupStatus.proKategorie[id] || { gesamt: 0, neu: 0, geaendert: 0 }) : null;
+            const anzahl = info ? (sumupDialog.nurAenderungen ? info.neu + info.geaendert : info.gesamt) : null;
+            return (
+              <FormControlLabel
+                key={id}
+                sx={{ display: 'flex' }}
+                control={<Checkbox checked={sumupKategorien.includes(id)} onChange={() => toggleSumupKategorie(id)} />}
+                label={anzahl === null ? label : `${label} (${anzahl} ${sumupDialog.nurAenderungen ? 'neu/geändert' : 'Produkte'})`}
+              />
+            );
+          })}
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+            Die Auswahl wird gemerkt. Nicht gewählte Kategorien bleiben als „geändert“ vorgemerkt.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSumupDialog((d) => ({ ...d, open: false }))}>Abbrechen</Button>
+          <Button
+            variant="contained"
+            startIcon={<FileDownloadIcon />}
+            disabled={!sumupKategorien.length || (sumupDialog.nurAenderungen && sumupStatus !== null && sumupChangeCount === 0)}
+            onClick={() => { setSumupDialog((d) => ({ ...d, open: false })); downloadSumupCsv(sumupDialog.nurAenderungen); }}
+          >
+            CSV herunterladen
           </Button>
         </DialogActions>
       </Dialog>

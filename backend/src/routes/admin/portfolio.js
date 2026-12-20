@@ -11,7 +11,7 @@ const { normalizeDruckDetails } = require('../../services/druckDetails');
 const { normalizeDekoDetails } = require('../../services/dekoDetails');
 const { validierungsAntwort } = require('../../services/portfolioValidierung');
 const SumupExportState = require('../../models/SumupExportState');
-const { buildSumupRows, diffAgainstSnapshot, toSumupCsv, snapshotOf } = require('../../services/sumupExport');
+const { buildSumupRows, diffAgainstSnapshot, toSumupCsv, parseKategorien, nextSnapshot, kategorieUebersicht } = require('../../services/sumupExport');
 const { cacheManager } = require('../../utils/cacheManager');
 const multer = require('multer');
 const path = require('path');
@@ -1258,7 +1258,8 @@ router.get('/export/sumup-status', authenticateToken, async (req, res) => {
         letzterExport: state?.exportedAt || null,
         neu: neu.map((row) => row.name),
         geaendert: geaendert.map((row) => row.name),
-        entfernt: entfernt.map((id) => snapshotName(snapshot[id])).filter(Boolean)
+        entfernt: entfernt.map((id) => snapshotName(snapshot[id])).filter(Boolean),
+        proKategorie: kategorieUebersicht(rows, snapshot)
       }
     });
   } catch (error) {
@@ -1268,18 +1269,21 @@ router.get('/export/sumup-status', authenticateToken, async (req, res) => {
 });
 
 // @route   GET /api/admin/portfolio/export/sumup-csv
-// @desc    Portfolio-Produkte als SumUp-Import-CSV exportieren (?nur=aenderungen: nur neue/geänderte seit dem letzten Export)
+// @desc    Portfolio-Produkte als SumUp-Import-CSV exportieren (?nur=aenderungen: nur neue/geänderte seit dem letzten Export;
+//          ?kategorien=werkstuck,druck3d: nur diese Kategorien)
 // @access  Private (Admin only)
 router.get('/export/sumup-csv', authenticateToken, async (req, res) => {
   try {
-    const { rows, includeImages, snapshot } = await loadSumupRows(req);
+    const { rows: alleZeilen, includeImages, snapshot } = await loadSumupRows(req);
+    const kategorien = parseKategorien(req.query.kategorien);
+    const rows = kategorien.length ? alleZeilen.filter((row) => kategorien.includes(row.kategorie)) : alleZeilen;
     const onlyChanges = req.query.nur === 'aenderungen';
     const { neu, geaendert } = diffAgainstSnapshot(rows, snapshot);
     const exportRows = onlyChanges ? [...neu, ...geaendert] : rows;
 
     await SumupExportState.findOneAndUpdate(
       { key: 'sumup' },
-      { $set: { exportedAt: new Date(), items: snapshotOf(rows) } },
+      { $set: { exportedAt: new Date(), items: nextSnapshot(snapshot, rows, kategorien.length > 0) } },
       { upsert: true }
     );
 

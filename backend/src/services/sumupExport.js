@@ -43,7 +43,7 @@ function buildSumupRows(products, { imageBaseUrl = '', includeImages = false } =
       if (product.bilder?.hauptbildData?.contentType) image = `${imageBaseUrl}/api/portfolio/${id}/hauptbild.jpg`;
       else if (product.bilder?.galerie?.[0]?.contentType) image = `${imageBaseUrl}/api/portfolio/${id}/galerie/0.jpg`;
     }
-    return { id, name: sanitize(product.name), cells, image, signature: JSON.stringify(cells) };
+    return { id, name: sanitize(product.name), kategorie: product.kategorie || 'seife', cells, image, signature: JSON.stringify(cells) };
   });
 }
 
@@ -67,4 +67,19 @@ function toSumupCsv(rows, { includeImages = false } = {}) {
 
 const snapshotOf = (rows) => Object.fromEntries(rows.map((row) => [row.id, row.signature]));
 
-module.exports = { buildSumupRows, diffAgainstSnapshot, toSumupCsv, snapshotOf };
+// ?kategorien=werkstuck,druck3d → gültige Kategorien; leer = alle
+const parseKategorien = (value) => String(value || '').split(',').map((k) => k.trim()).filter((k) => k in CATEGORY_LABELS);
+
+// Beim Teil-Export (nur einige Kategorien) bleibt der gemerkte Stand der übrigen Produkte erhalten,
+// damit deren Änderungen beim nächsten Export weiterhin als „neu/geändert“ erscheinen.
+const nextSnapshot = (snapshot, exportierteZeilen, teilExport) => (teilExport ? { ...snapshot, ...snapshotOf(exportierteZeilen) } : snapshotOf(exportierteZeilen));
+
+// Je Kategorie: Anzahl Produkte sowie neue/geänderte seit dem letzten Export
+function kategorieUebersicht(rows, snapshot = {}) {
+  const { neu, geaendert } = diffAgainstSnapshot(rows, snapshot);
+  const zaehle = (liste) => liste.reduce((acc, row) => ({ ...acc, [row.kategorie]: (acc[row.kategorie] || 0) + 1 }), {});
+  const [gesamt, neuJe, geaendertJe] = [zaehle(rows), zaehle(neu), zaehle(geaendert)];
+  return Object.fromEntries(Object.keys(gesamt).map((k) => [k, { gesamt: gesamt[k], neu: neuJe[k] || 0, geaendert: geaendertJe[k] || 0 }]));
+}
+
+module.exports = { buildSumupRows, diffAgainstSnapshot, toSumupCsv, snapshotOf, parseKategorien, nextSnapshot, kategorieUebersicht };

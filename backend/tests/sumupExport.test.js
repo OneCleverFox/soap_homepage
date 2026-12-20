@@ -60,6 +60,17 @@ test('Export „nur Änderungen“ liefert beim zweiten Mal nur geänderte Produ
 
     const after = await (await fetch(`${base}/sumup-status?all=1`)).json();
     assert.deepEqual([after.data.neu.length, after.data.geaendert.length], [0, 0]);
+
+    // Teil-Export: nur Deko wird exportiert, die Änderung am Werkstück bleibt für später vorgemerkt
+    products = [produkt({ preis: 19 }), { ...products[1], preis: 5 }];
+    const vorher = await (await fetch(`${base}/sumup-status?all=1`)).json();
+    assert.deepEqual(vorher.data.proKategorie, { deko: { gesamt: 1, neu: 0, geaendert: 1 }, werkstuck: { gesamt: 1, neu: 0, geaendert: 1 } });
+    const teil = await fetch(`${base}/sumup-csv?all=1&nur=aenderungen&kategorien=deko`);
+    assert.equal(teil.headers.get('x-sumup-rows'), '1');
+    assert.doesNotMatch(await teil.text(), /Teelicht/);
+    const danach = await (await fetch(`${base}/sumup-status?all=1`)).json();
+    assert.deepEqual(danach.data.geaendert, ['Teelicht']);
+    assert.deepEqual(danach.data.entfernt, []);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     Portfolio.find = original.find;
