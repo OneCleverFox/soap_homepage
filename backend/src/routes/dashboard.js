@@ -14,6 +14,13 @@ const Invoice = require('../models/Invoice');
 const ZusatzInhaltsstoff = require('../models/ZusatzInhaltsstoff');
 const Giesswerkstoff = require('../models/Giesswerkstoff');
 const Giessform = require('../models/Giessform');
+const Giesszusatzstoff = require('../models/Giesszusatzstoff');
+const Widerruf = require('../models/Widerruf');
+const GeschaeftsjahrStatus = require('../models/GeschaeftsjahrStatus');
+const AdminDocument = require('../models/AdminDocument');
+const SumupExportState = require('../models/SumupExportState');
+const { buildSumupRows, diffAgainstSnapshot } = require('../services/sumupExport');
+const { berechneNachproduktion, berechneEinkaufsliste, erstelleAufgaben } = require('../services/dashboardAufgaben');
 
 // @route   GET /api/dashboard/overview
 // @desc    Haupt-Dashboard Übersicht mit allen wichtigen KPIs
@@ -1948,6 +1955,130 @@ function erstelleProduktionsZusammenfassung(produktionsAnalyse) {
     kritischeProdukte: kritisch
   };
 }
+
+// Einzelne Quellen dürfen fehlschlagen, ohne die ganze Aufgabenliste zu verhindern
+const sicher = (promise, fallback) => promise.catch((error) => {
+  console.warn('⚠️ Aufgaben-Quelle nicht verfügbar:', error.message);
+  return fallback;
+});
+
+const aeltesteUndAnzahl = async (Model, filter, datumFeld = 'createdAt') => {
+  const [anzahl, aeltestes] = await Promise.all([
+    Model.countDocuments(filter),
+    Model.findOne(filter).sort({ [datumFeld]: 1 }).select(datumFeld).lean()
+  ]);
+  return { anzahl, aeltestes: aeltestes?.[datumFeld] || null };
+};
+
+async function ladeMaterialien(mitSeifenRohstoffen) {
+  const [giesswerkstoffe, zusatzstoffe, verpackungen, rohseifen, duftoele] = await Promise.all([
+    Giesswerkstoff.find({ verfuegbar: { $ne: false } }).select('bezeichnung aktuellerBestand mindestbestand maximalbestand einheit lieferant produktlink').lean(),
+    Giesszusatzstoff.find({ verfuegbar: { $ne: false }, unbegrenzterVorrat: { $ne: true } }).select('bezeichnung aktuellerBestand mindestbestand maximalbestand einheit lieferant').lean(),
+    Verpackung.find({ verfuegbar: { $ne: false } }).select('bezeichnung aktuellVorrat mindestbestand lieferant produktlink').lean(),
+    mitSeifenRohstoffen ? Rohseife.find({}).select('bezeichnung aktuellVorrat mindestbestand').lean() : [],
+    mitSeifenRohstoffen ? Duftoil.find({}).select('bezeichnung aktuellVorrat mindestbestand').lean() : []
+  ]);
+  return [
+    ...giesswerkstoffe.map((m) => ({ typ: 'Gießwerkstoff', bezeichnung: m.bezeichnung, bestand: m.aktuellerBestand, mindestbestand: m.mindestbestand, maximalbestand: m.maximalbestand, einheit: m.einheit, lieferant: m.lieferant, produktlink: m.produktlink })),
+    ...zusatzstoffe.map((m) => ({ typ: 'Gießzusatzstoff', bezeichnung: m.bezeichnung, bestand: m.aktuellerBestand, mindestbestand: m.mindestbestand, maximalbestand: m.maximalbestand, einheit: m.einheit, lieferant: m.lieferant })),
+    ...verpackungen.map((m) => ({ typ: 'Verpackung', bezeichnung: m.bezeichnung, bestand: m.aktuellVorrat, mindestbestand: m.mindestbestand, einheit: 'Stück', lieferant: m.lieferant, produktlink: m.produktlink })),
+    ...rohseifen.map((m) => ({ typ: 'Rohseife', bezeichnung: m.bezeichnung, bestand: m.aktuellVorrat, mindestbestand: m.mindestbestand, einheit: 'g' })),
+    ...duftoele.map((m) => ({ typ: 'Duftöl', bezeichnung: m.bezeichnung, bestand: m.aktuellVorrat, mindestbestand: m.mindestbestand, einheit: 'ml' }))
+  ];
+}
+
+async function zaehleSumupAenderungen() {
+  const [produkte, state] = await Promise.all([
+    Portfolio.find({ aktiv: true }).select('name preis sale kategorie article_number beschreibung gramm seife aroma aktiv').lean(),
+    SumupExportState.findOne({ key: 'sumup' }).lean()
+  ]);
+  if (!state) return 0;
+  const snapshot = state.items instanceof Map ? Object.fromEntries(state.items) : (state.items || {});
+  const { neu, geaendert, entfernt } = diffAgainstSnapshot(buildSumupRows(produkte), snapshot);
+  return neu.length + geaendert.length + entfernt.length;
+}
+
+async function zaehleOffeneDokumente() {
+  const docs = await AdminDocument.find({ status: 'filled' }).select('content_json.sections.fields.key content_json.sections.fields.value').lean();
+  return docs.filter((doc) => {
+    const statusFeld = (doc.content_json?.sections || []).flatMap((s) => s.fields || []).find((f) => f.key === 'status');
+    return statusFeld && statusFeld.value !== 'abgeschlossen';
+  }).length;
+}
+
+// @route   GET /api/dashboard/aufgaben
+// @desc    Priorisierte Aufgabenliste („Was steht an?“), Nachproduktions-Vorschläge und Einkaufsliste
+// @access  Private (Admin only)
+router.get('/aufgaben', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const jetzt = new Date();
+    const vorEinemJahr = new Date(jetzt.getTime() - 365 * 24 * 60 * 60 * 1000);
+    const vor7Tagen = new Date(jetzt.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const vorjahr = jetzt.getFullYear() - 1;
+
+    const [aktiveProdukte, bestaende, verkaeufe] = await Promise.all([
+      Portfolio.find({ aktiv: true }).select('name kategorie article_number').lean(),
+      Bestand.find({ typ: 'produkt' }).select('artikelId menge mindestbestand').lean(),
+      Invoice.aggregate([
+        { $match: { ...getRevenueRelevantInvoicesFilter(), 'dates.invoiceDate': { $gte: vorEinemJahr } } },
+        { $unwind: '$items' },
+        { $group: {
+          _id: { productId: '$items.productId', sku: '$items.productData.sku', name: '$items.productData.name' },
+          menge: { $sum: '$items.quantity' },
+          letzterVerkauf: { $max: '$dates.invoiceDate' }
+        } },
+        { $project: { _id: 0, productId: '$_id.productId', sku: '$_id.sku', name: '$_id.name', menge: 1, letzterVerkauf: 1 } }
+      ])
+    ]);
+    const mitSeifen = aktiveProdukte.some((p) => (p.kategorie || 'seife') === 'seife');
+
+    const [zuVersenden, zuVerpacken, neu, unbezahlt, anfragen, widerrufe, ueberfaellig, entwuerfe, jahrStatus, materialien, sumupAenderungen, dokumenteOffen] = await Promise.all([
+      sicher(aeltesteUndAnzahl(Order, { status: 'verpackt' }), null),
+      sicher(aeltesteUndAnzahl(Order, { status: 'bezahlt' }), null),
+      sicher(aeltesteUndAnzahl(Order, { status: 'neu' }), null),
+      sicher(aeltesteUndAnzahl(Order, { status: 'bestaetigt', 'zahlung.status': { $ne: 'bezahlt' }, createdAt: { $lt: vor7Tagen } }), null),
+      sicher(aeltesteUndAnzahl(Inquiry, { status: 'pending' }), null),
+      sicher(Widerruf.countDocuments({ status: 'received' }), 0),
+      sicher(Invoice.countDocuments({ status: 'sent', 'dates.dueDate': { $lt: jetzt } }), 0),
+      sicher(Invoice.countDocuments({ status: 'draft' }), 0),
+      sicher(GeschaeftsjahrStatus.findOne({ jahr: vorjahr }).lean(), null),
+      sicher(ladeMaterialien(mitSeifen), []),
+      sicher(zaehleSumupAenderungen(), 0),
+      sicher(zaehleOffeneDokumente(), 0)
+    ]);
+
+    const absatz = berechneNachproduktion(aktiveProdukte, bestaende, verkaeufe);
+    const nachproduktion = absatz.filter((p) => p.vorschlag > 0);
+    const bestseller = [...absatz].sort((a, b) => b.verkauft - a.verkauft).slice(0, 8);
+    const einkaufsliste = berechneEinkaufsliste(materialien);
+    const bestandMap = new Map(bestaende.filter((b) => b.artikelId).map((b) => [b.artikelId.toString(), Number(b.menge) || 0]));
+    const nachproduktionIds = new Set(nachproduktion.map((p) => p._id.toString()));
+    const produkteOhneBestand = aktiveProdukte.filter((p) => (p.kategorie || 'seife') !== 'seife'
+      && !bestandMap.get(p._id.toString()) && !nachproduktionIds.has(p._id.toString())).length;
+
+    const aufgaben = erstelleAufgaben({
+      bestellungen: { zuVersenden, zuVerpacken, neu, unbezahlt },
+      anfragen,
+      widerrufe,
+      rechnungen: { ueberfaellig, entwuerfe },
+      geschaeftsjahr: { vorjahr, vorjahrAbgeschlossen: Boolean(jahrStatus?.abgeschlossen) },
+      nachproduktion,
+      einkaufsliste,
+      produkteOhneBestand,
+      sumupAenderungen,
+      dokumenteOffen
+    }, jetzt.getTime());
+
+    res.json({
+      success: true,
+      data: { aufgaben, nachproduktion: nachproduktion.slice(0, 10), bestseller, einkaufsliste },
+      generatedAt: jetzt.toISOString()
+    });
+  } catch (error) {
+    console.error('❌ Dashboard Aufgaben Error:', error);
+    res.status(500).json({ success: false, message: 'Aufgabenliste konnte nicht geladen werden' });
+  }
+});
 
 module.exports = router;
 module.exports.berechneKategorienUebersicht = berechneKategorienUebersicht;

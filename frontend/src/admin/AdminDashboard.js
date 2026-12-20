@@ -57,6 +57,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { dashboardAPI } from '../services/api';
+import AdminTagesplan from './AdminTagesplan';
 
 // Anzeige der Produktkategorien (Icons wie in Lager und Produktkatalog)
 const KATEGORIE_ANZEIGE = {
@@ -125,6 +126,12 @@ const AdminDashboard = () => {
   const [verkaufJahr, setVerkaufJahr] = useState(new Date().getFullYear());
   const [infoDialogOpen, setInfoDialogOpen] = useState(false);
   const [produktionInfoOpen, setProduktionInfoOpen] = useState(false);
+  const [tagesplanKey, setTagesplanKey] = useState(0);
+
+  const aktualisieren = () => {
+    setTagesplanKey((key) => key + 1);
+    loadDashboardDataProgressive();
+  };
 
   // ⚡ PROGRESSIVE DATA LOADING - EINER API-Call, progressive UI-Updates
   const loadDashboardDataProgressive = async () => {
@@ -267,6 +274,7 @@ const AdminDashboard = () => {
     // Auto-Refresh alle 5 Minuten
     const interval = setInterval(() => {
       console.log('🔄 Auto-Refresh Dashboard...');
+      setTagesplanKey((key) => key + 1);
       loadDashboardDataProgressive();
     }, 300000);
     
@@ -475,7 +483,7 @@ const AdminDashboard = () => {
             </Typography>
             <Tooltip title={kpiLoading ? "Dashboard wird geladen..." : "Dashboard aktualisieren"}>
               <span>
-                <IconButton onClick={loadDashboardDataProgressive} disabled={kpiLoading}>
+                <IconButton onClick={aktualisieren} disabled={kpiLoading}>
                   <RefreshIcon />
                 </IconButton>
               </span>
@@ -490,6 +498,8 @@ const AdminDashboard = () => {
           Wichtige Kennzahlen und Aktionen für Ihre administrative Tätigkeit
         </Typography>
       </Box>
+
+      <AdminTagesplan refreshKey={tagesplanKey} />
       
       {/* ⚡ KPI Übersicht - Mit Progressive Loading */}
       <Grid container spacing={isMobile ? 1.5 : 2} sx={{ mb: 4 }}>

@@ -58,6 +58,7 @@ Glücksmomente ist eine vollständige E-Commerce-Plattform, die speziell für ha
 
 ### 🔧 Admin-Management System
 - **📊 Analytics Dashboard** mit Verkaufsstatistiken und KPIs
+- **🎯 „Was steht an?“** oben im Dashboard: priorisierte Aufgabenliste (Versand, Verpacken, neue Bestellungen, Widerrufe, Anfragen, Nachproduktion, Einkauf, Mahnungen, Jahresabschluss, SumUp, Pflichtdokumente) mit Sprung zur passenden Seite; dazu Nachproduktions-Vorschläge (Ziel ca. 2 Monate Vorrat aus den Verkäufen der letzten 12 Monate, Zuordnung über Produkt-ID → Artikelnummer → Name; Seifen ausgenommen), Bestseller mit Reichweite und eine Einkaufsliste (Gießwerkstoffe, Gießzusatzstoffe, Verpackungen; Rohseifen/Duftöle nur bei aktiven Seifenprodukten)
 - **🗃️ Produktverwaltung** (CRUD-Operationen, Batch-Updates)
 - **📋 Bestellabwicklung** mit automatisierten Workflows
 - **📦 Lagerverwaltung** mit Bestandsalarmen und Mindestmengen
@@ -365,6 +366,7 @@ POST   /api/admin/invoices/:id/send # Rechnung per E-Mail senden (Admin)
 ### Admin Dashboard
 ```
 GET    /api/dashboard/overview # Dashboard-Statistiken
+GET    /api/dashboard/aufgaben # „Was steht an?“: Aufgaben, Nachproduktion, Bestseller, Einkaufsliste
 GET    /api/admin/users        # Benutzerverwaltung
 GET    /api/admin/analytics    # Verkaufsanalytics
 ```

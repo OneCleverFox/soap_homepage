@@ -353,6 +353,7 @@ export const analyticsAPI = {
 export const dashboardAPI = {
   getStats: () => api.get('/dashboard'),
   getProductionCapacity: () => api.get('/dashboard/production-capacity'),
+  getAufgaben: () => api.get('/dashboard/aufgaben'),
   debugInvoices: () => api.get('/dashboard/debug-invoices'),
 };
 
