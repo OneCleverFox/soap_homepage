@@ -40,6 +40,7 @@ import {
   LocalOffer as SaleIcon,
   Print as PrintIcon,
   Lightbulb as DekoIcon,
+  Image as BilderIcon,
 } from "@mui/icons-material";
 import { portfolioAPI } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -50,7 +51,7 @@ import toast from "react-hot-toast";
 import LazyImage from "../components/LazyImage";
 import stockEventService from "../services/stockEventService";
 import { isCacheValid } from "../utils/cacheUtils";
-import { DRUCK3D, DEKO, druckDetailsSummary, dekoDetailsSummary } from "../utils/productCategories";
+import { DRUCK3D, DEKO, BILDER, druckDetailsSummary, dekoDetailsSummary, bildDetailsSummary } from "../utils/productCategories";
 
 // Überschrift, Untertitel sowie Bezeichnungen je Kategorie-Filter
 const KATEGORIE_TEXTE = {
@@ -74,13 +75,18 @@ const KATEGORIE_TEXTE = {
     untertitel: "Handgefertigte Deko-Elemente – z. B. aus Holz, teils mit Lichterkette",
     plural: "Deko-Unikate",
   },
+  [BILDER]: {
+    titel: "Bilder",
+    untertitel: "Originale und Drucke – handgemalt bzw. selbst gestaltet",
+    plural: "Bilder",
+  },
 };
 
 // Seifen werden nicht mehr verkauft und bleiben nur im Admin-Bereich sichtbar.
 const isShopProduct = (product) =>
   Boolean(product?.kategorie) && product.kategorie !== "seife";
 
-const SHOP_KATEGORIEN = ["alle", DRUCK3D, "werkstuck", DEKO, "schmuck", "sale"];
+const SHOP_KATEGORIEN = ["alle", DRUCK3D, "werkstuck", DEKO, BILDER, "schmuck", "sale"];
 
 const ProductsPage = React.memo(() => {
   const navigate = useNavigate();
@@ -116,6 +122,7 @@ const ProductsPage = React.memo(() => {
     schmuck: 0,
     [DRUCK3D]: 0,
     [DEKO]: 0,
+    [BILDER]: 0,
     sale: 0,
   });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -152,6 +159,12 @@ const ProductsPage = React.memo(() => {
       label: "Deko-Unikate",
       icon: DekoIcon,
       beschreibung: "Handgefertigte Deko-Elemente, z. B. aus Holz, teils mit Lichterkette",
+    },
+    {
+      key: BILDER,
+      label: "Bilder",
+      icon: BilderIcon,
+      beschreibung: "Originale und Drucke",
     },
     {
       key: "schmuck",
@@ -398,6 +411,7 @@ const ProductsPage = React.memo(() => {
             [DRUCK3D]: productsData.filter((p) => p.kategorie === DRUCK3D)
               .length,
             [DEKO]: productsData.filter((p) => p.kategorie === DEKO).length,
+            [BILDER]: productsData.filter((p) => p.kategorie === BILDER).length,
             sale: productsData.filter(
               (p) => Boolean(p?.sale?.isOnSale) && Number(p?.sale?.discountPercent || 0) > 0,
             ).length,
@@ -836,7 +850,7 @@ const ProductsPage = React.memo(() => {
             color="text.secondary"
             sx={{ mb: 2 }}
           >
-            3D-Druck, Guss-Werkstücke, Deko-Unikate, Lichtelemente und Schmuck
+            3D-Druck, Guss-Werkstücke, Deko-Unikate, Bilder, Lichtelemente und Schmuck
           </Typography>
           {/* 🚀 PROGRESSIVE LOADING STATE */}
           <Typography variant="body2" color="primary" sx={{ fontWeight: 500 }}>
@@ -991,7 +1005,7 @@ const ProductsPage = React.memo(() => {
             sx={{ mb: 2 }}
           >
             {KATEGORIE_TEXTE[selectedKategorie]?.untertitel ||
-              "3D-Druck, Guss-Werkstücke, Deko-Unikate, Lichtelemente und Schmuck aus eigener Herstellung"}
+              "3D-Druck, Guss-Werkstücke, Deko-Unikate, Bilder, Lichtelemente und Schmuck aus eigener Herstellung"}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {filteredProducts.length}{" "}
@@ -1076,6 +1090,24 @@ const ProductsPage = React.memo(() => {
                               top: 16,
                               right: 16,
                               bgcolor: "rgba(255,255,255,0.95)",
+                              fontWeight: "bold",
+                              backdropFilter: "blur(10px)",
+                            }}
+                          />
+                        );
+                      }
+
+                      // Bild: Original bzw. Druck als Badge
+                      if (product.kategorie === BILDER) {
+                        return (
+                          <Chip
+                            label={product.bildDetails?.bildart === "druck" ? "Druck" : "Original"}
+                            size="small"
+                            sx={{
+                              position: "absolute",
+                              top: 16,
+                              right: 16,
+                              bgcolor: "rgba(232,234,246,0.95)",
                               fontWeight: "bold",
                               backdropFilter: "blur(10px)",
                             }}
@@ -1226,6 +1258,19 @@ const ProductsPage = React.memo(() => {
                     <Box sx={{ mb: 2 }}>
                       {(() => {
                         // Kategorie-spezifische Anzeige
+                        if (product.kategorie === BILDER) {
+                          const bildInfo = bildDetailsSummary(product.bildDetails);
+                          return bildInfo ? (
+                            <Typography
+                              variant="body2"
+                              color="text.secondary"
+                              sx={{ fontSize: "0.85rem" }}
+                            >
+                              <strong>Details:</strong> {bildInfo}
+                            </Typography>
+                          ) : null;
+                        }
+
                         if (product.kategorie === DEKO) {
                           const dekoInfo = dekoDetailsSummary(product.dekoDetails);
                           return dekoInfo ? (

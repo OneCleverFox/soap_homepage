@@ -92,3 +92,21 @@ test('Die Kategorie Deko-Unikate zeigt nur Deko-Unikate mit Lichterketten-Hinwei
     await page.unmount();
   }
 });
+
+test('Die Kategorie Bilder zeigt nur Bilder mit Art und Technik', async () => {
+  portfolioAPI.getWithPrices.mockResolvedValue({ data: { data: [
+    product({ _id: 'b', name: 'Drachen-Figur', kategorie: 'druck3d', preis: 14.9, verkaufspreis: 14.9, basispreis: 14.9 }),
+    product({ _id: 'd', name: 'Mohnfeld', kategorie: 'bilder', preis: 89, verkaufspreis: 89, basispreis: 89,
+      bildDetails: { bildart: 'original', technik: 'Acryl', untergrund: 'Leinwand', gerahmt: true } })
+  ] } });
+  const page = await renderPage('/produkte?kategorie=bilder');
+  try {
+    expect(page.container.querySelector('h1').textContent).toBe('Bilder');
+    expect(page.container.textContent).toContain('Mohnfeld');
+    expect(page.container.textContent).not.toContain('Drachen-Figur');
+    expect(page.container.textContent).toContain('Original · Acryl auf Leinwand · gerahmt');
+    expect(page.container.textContent).toContain('1 Bilder verfügbar');
+  } finally {
+    await page.unmount();
+  }
+});

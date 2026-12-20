@@ -65,9 +65,10 @@ const KATEGORIE_ANZEIGE = {
   werkstuck: '🏺 Werkstück',
   druck3d: '🖨️ 3D-Druck',
   deko: '🪵 Deko-Unikat',
+  bilder: '🖼️ Bild',
   schmuck: '💍 Schmuck'
 };
-const KATEGORIE_ICONS = { seife: '🧴', werkstuck: '🏺', druck3d: '🖨️', deko: '🪵', schmuck: '💍', sonstige: '🧾' };
+const KATEGORIE_ICONS = { seife: '🧴', werkstuck: '🏺', druck3d: '🖨️', deko: '🪵', bilder: '🖼️', schmuck: '💍', sonstige: '🧾' };
 
 const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 

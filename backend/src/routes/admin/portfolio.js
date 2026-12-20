@@ -9,6 +9,7 @@ const ZusatzinhaltsstoffeService = require('../../services/zusatzinhaltsstoffeSe
 const { generateArticleNumber } = require('../../services/articleNumberService');
 const { normalizeDruckDetails } = require('../../services/druckDetails');
 const { normalizeDekoDetails } = require('../../services/dekoDetails');
+const { normalizeBildDetails } = require('../../services/bildDetails');
 const { validierungsAntwort } = require('../../services/portfolioValidierung');
 const SumupExportState = require('../../models/SumupExportState');
 const { buildSumupRows, diffAgainstSnapshot, toSumupCsv, parseKategorien, nextSnapshot, kategorieUebersicht } = require('../../services/sumupExport');
@@ -128,6 +129,7 @@ router.get('/', async (req, res) => {
         schmuckDetails: 1,
         druckDetails: 1,
         dekoDetails: 1,
+        bildDetails: 1,
         gpsr: 1,
         kategorie: 1,
         giessform: 1,
@@ -219,17 +221,18 @@ router.get('/', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-price-list', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
       schmuck: 'Schmuck',
       druck3d: '3D-Druck',
       deko: 'Deko-Unikate',
+      bilder: 'Bilder',
       serviceleistungen: 'Service & Leistungen',
       kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -441,17 +444,18 @@ router.post('/export-price-list', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-margin-report', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
       schmuck: 'Schmuck',
       druck3d: '3D-Druck',
       deko: 'Deko-Unikate',
+      bilder: 'Bilder',
       serviceleistungen: 'Service & Leistungen',
       kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'serviceleistungen', 'kerzenzubehoer'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -676,6 +680,7 @@ router.post('/', async (req, res) => {
       schmuckDetails,
       druckDetails,
       dekoDetails,
+      bildDetails,
       gpsr
     } = req.body;
 
@@ -744,6 +749,7 @@ router.post('/', async (req, res) => {
       },
       druckDetails: normalizeDruckDetails(druckDetails),
       dekoDetails: normalizeDekoDetails(dekoDetails),
+      bildDetails: normalizeBildDetails(bildDetails),
       gpsr: gpsr || {
         verwendungszweck: '',
         warnhinweise: '',
@@ -908,6 +914,11 @@ router.put('/:id', async (req, res) => {
     // Deko-Details separat handhaben
     if (updateData.dekoDetails) {
       product.dekoDetails = normalizeDekoDetails(updateData.dekoDetails);
+    }
+
+    // Bild-Details separat handhaben
+    if (updateData.bildDetails) {
+      product.bildDetails = normalizeBildDetails(updateData.bildDetails);
     }
 
     // GPSR-Felder separat handhaben

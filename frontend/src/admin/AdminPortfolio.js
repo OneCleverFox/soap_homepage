@@ -91,14 +91,26 @@ const SUMUP_KATEGORIEN = [
   { id: 'werkstuck', label: 'Werkstücke' },
   { id: 'druck3d', label: '3D-Druck' },
   { id: 'deko', label: 'Deko-Unikate' },
+  { id: 'bilder', label: 'Bilder' },
   { id: 'schmuck', label: 'Schmuck' },
   { id: 'seife', label: 'Seifen' }
 ];
 import {
   DRUCK3D,
   DEKO,
+  BILDER,
   LEBENSMITTEL_HINWEIS,
   FIXED_PRICE_CATEGORIES,
+  OPTIONAL_WEIGHT_CATEGORIES,
+  PRODUCT_CATEGORY_LABELS,
+  BILD_RECHTE_TEXT,
+  BILD_ZIELGRUPPE,
+  emptyBildDetails,
+  bildDetailsToForm,
+  bildDetailsSummary,
+  formatBildMasse,
+  bildGpsrDefaults,
+  applyBildRahmen,
   emptyDekoDetails,
   dekoDetailsToForm,
   dekoDetailsSummary,
@@ -166,7 +178,11 @@ const AdminPortfolio = () => {
   const [sumupKategorien, setSumupKategorien] = useState(() => {
     try {
       const gespeichert = JSON.parse(localStorage.getItem(SUMUP_KATEGORIEN_KEY));
-      if (Array.isArray(gespeichert) && gespeichert.length) return gespeichert;
+      if (Array.isArray(gespeichert) && gespeichert.length) {
+        // Kategorien, die es beim Speichern der Auswahl noch nicht gab, sind automatisch dabei
+        const bekannt = JSON.parse(localStorage.getItem(`${SUMUP_KATEGORIEN_KEY}Bekannt`) || '["werkstuck","druck3d","deko","schmuck","seife"]');
+        return [...gespeichert, ...SUMUP_KATEGORIEN.map((k) => k.id).filter((id) => !bekannt.includes(id) && !gespeichert.includes(id))];
+      }
     } catch { /* Standard verwenden */ }
     return SUMUP_KATEGORIEN.filter((k) => k.id !== 'seife').map((k) => k.id);
   });
@@ -180,6 +196,7 @@ const AdminPortfolio = () => {
   const toggleSumupKategorie = (id) => setSumupKategorien((aktuell) => {
     const neu = aktuell.includes(id) ? aktuell.filter((k) => k !== id) : [...aktuell, id];
     localStorage.setItem(SUMUP_KATEGORIEN_KEY, JSON.stringify(neu));
+    localStorage.setItem(`${SUMUP_KATEGORIEN_KEY}Bekannt`, JSON.stringify(SUMUP_KATEGORIEN.map((k) => k.id)));
     return neu;
   });
   const shortList = (names) => (names.length > 8 ? `${names.slice(0, 8).join(', ')} und ${names.length - 8} weitere` : names.join(', '));
@@ -261,6 +278,12 @@ const AdminPortfolio = () => {
       { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
       { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
     ],
+    bilder: [
+      { key: 'gpsr_konformitaetsblatt', label: 'GPSR – Produktsicherheits- & Konformitaetsblatt', required: true },
+      { key: 'gpsr_risikoanalyse_art9', label: 'GPSR – Interne Risikoanalyse (Art. 9)', required: true },
+      { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
+      { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
+    ],
     kosmetik: [
       { key: 'pif_kosmetik', label: 'PIF – Nachweis der Produktinformationen (Kosmetik)', required: true },
       { key: 'cpsr_kosmetik', label: 'CPSR – Kosmetik-Sicherheitsbericht', required: true },
@@ -282,7 +305,8 @@ const AdminPortfolio = () => {
     { id: 'werkstuck', label: 'Werkstücke', icon: ShoppingCart },
     { id: 'schmuck', label: 'Schmuck', icon: Category },
     { id: DRUCK3D, label: '3D-Druck', icon: Category },
-    { id: DEKO, label: 'Deko-Unikate', icon: Category }
+    { id: DEKO, label: 'Deko-Unikate', icon: Category },
+    { id: BILDER, label: 'Bilder', icon: Category }
   ];
 
   // Initialwerte für Formular
@@ -331,6 +355,7 @@ const AdminPortfolio = () => {
     },
     druckDetails: emptyDruckDetails(),
     dekoDetails: emptyDekoDetails(),
+    bildDetails: emptyBildDetails(),
     gpsr: {
       verwendungszweck: '',
       warnhinweise: '',
@@ -499,6 +524,12 @@ const AdminPortfolio = () => {
       setFormData(prev => applyDekoBeleuchtung(prev, type === 'checkbox' ? checked : value === true));
       return;
     }
+    // Bilder: Rahmen/Glas an/aus ergänzt bzw. entfernt den Glasbruch-Hinweis
+    if (name === 'bildDetails.gerahmt' || name === 'bildDetails.mitGlas') {
+      const wert = type === 'checkbox' ? checked : value === true;
+      setFormData(prev => applyBildRahmen(prev, name === 'bildDetails.gerahmt' ? { gerahmt: wert } : { mitGlas: wert }));
+      return;
+    }
     // Spezielle Behandlung für Zahlenfelder um NaN zu vermeiden
     let processedValue = type === 'checkbox' ? checked : value;
     if (name === 'reihenfolge' && value !== '') {
@@ -597,7 +628,9 @@ const AdminPortfolio = () => {
               ? druckGpsrDefaults(prev.gpsr, prev.druckDetails)
               : processedValue === DEKO
                 ? dekoGpsrDefaults(prev.gpsr, prev.dekoDetails)
-                : (defaults || {})),
+                : processedValue === BILDER
+                  ? bildGpsrDefaults(prev.gpsr, prev.bildDetails)
+                  : (defaults || {})),
           },
         }));
         return;
@@ -762,6 +795,7 @@ const AdminPortfolio = () => {
       },
       druckDetails: druckDetailsToForm(item.druckDetails),
       dekoDetails: dekoDetailsToForm(item.dekoDetails),
+      bildDetails: bildDetailsToForm(item.bildDetails),
       gpsr: {
         verwendungszweck: item.gpsr?.verwendungszweck || '',
         warnhinweise: item.gpsr?.warnhinweise || '',
@@ -788,15 +822,20 @@ const AdminPortfolio = () => {
       }
       
       if (FIXED_PRICE_CATEGORIES.includes(formData.kategorie) && !(Number(String(submitData.preis).replace(',', '.')) > 0)) {
-        setError(`Bitte für das ${formData.kategorie === DEKO ? 'Deko-Unikat' : '3D-Druck-Produkt'} einen Verkaufspreis größer 0 angeben.`);
+        setError(`Bitte für das ${{ [DEKO]: 'Deko-Unikat', [BILDER]: 'Bild' }[formData.kategorie] || '3D-Druck-Produkt'} einen Verkaufspreis größer 0 angeben.`);
         return;
       }
 
       const fehlend = [];
       if (!String(submitData.name || '').trim()) fehlend.push('Produktname');
-      if (!editingItem && formData.kategorie !== DEKO && !(Number(String(submitData.gramm).replace(',', '.')) > 0)) fehlend.push('Gewicht (g)');
+      if (!editingItem && !OPTIONAL_WEIGHT_CATEGORIES.includes(formData.kategorie) && !(Number(String(submitData.gramm).replace(',', '.')) > 0)) fehlend.push('Gewicht (g)');
       if (fehlend.length) {
         setError(`Bitte noch ausfüllen: ${fehlend.join(', ')}.`);
+        return;
+      }
+
+      if (formData.kategorie === BILDER && submitData.aktiv && !submitData.bildDetails?.rechteBestaetigt) {
+        setError('Bitte unter „Bild-Details“ bestätigen, dass die Urheber- und Nutzungsrechte am Motiv vorliegen – sonst kann das Bild nicht aktiv geschaltet werden.');
         return;
       }
 
@@ -824,8 +863,8 @@ const AdminPortfolio = () => {
         endsAt: !!submitData.sale?.isOnSale && submitData.sale?.endsAt ? submitData.sale.endsAt : null
       };
       
-      if (['werkstuck', 'schmuck', DRUCK3D, DEKO].includes(formData.kategorie)) {
-        // Für Werkstücke, Schmuck, 3D-Druck und Deko-Unikate: Setze Seifenfelder auf leere Strings
+      if (['werkstuck', 'schmuck', DRUCK3D, DEKO, BILDER].includes(formData.kategorie)) {
+        // Für Werkstücke, Schmuck, 3D-Druck, Deko-Unikate und Bilder: Setze Seifenfelder auf leere Strings
         submitData.seife = '';
         submitData.aroma = '';
         submitData.seifenform = '';
@@ -1430,7 +1469,7 @@ const AdminPortfolio = () => {
                     {/* Category Badge */}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
                       <Chip 
-                        label={item.kategorie === DRUCK3D ? '3D-Druck' : item.kategorie === DEKO ? 'Deko-Unikat' : (item.kategorie || 'Unbekannt')} 
+                        label={PRODUCT_CATEGORY_LABELS[item.kategorie] || item.kategorie || 'Unbekannt'} 
                         size="small"
                         color={item.kategorie === 'seife' ? 'primary' : 'secondary'}
                       />
@@ -1494,6 +1533,13 @@ const AdminPortfolio = () => {
                           {item.abmessungen && (item.abmessungen.laenge > 0 || item.abmessungen.breite > 0 || item.abmessungen.hoehe > 0) && (
                             <><br/>Abmessungen: {item.abmessungen.laenge}x{item.abmessungen.breite}x{item.abmessungen.hoehe}cm</>
                           )}
+                        </>
+                      )}
+                      {item.kategorie === BILDER && (
+                        <>
+                          {bildDetailsSummary(item.bildDetails)}
+                          {formatBildMasse(item.abmessungen) && <><br/>Maße: {formatBildMasse(item.abmessungen)}</>}
+                          {item.aktiv && !item.bildDetails?.rechteBestaetigt && <><br/>⚠️ Motivrechte nicht bestätigt</>}
                         </>
                       )}
                       {item.kategorie === DRUCK3D && (
@@ -1697,6 +1743,7 @@ const AdminPortfolio = () => {
                   <MenuItem value="schmuck">Schmuck</MenuItem>
                   <MenuItem value={DRUCK3D}>3D-Druck</MenuItem>
                   <MenuItem value={DEKO}>Deko-Unikat (z. B. Holz, Lichterkette)</MenuItem>
+                  <MenuItem value={BILDER}>Bild (Original oder Druck)</MenuItem>
                 </Select>
                 <FormHelperText>
                   Wählen Sie zuerst die Produktkategorie. Je nach Auswahl werden unterschiedliche Felder angezeigt.
@@ -1728,14 +1775,14 @@ const AdminPortfolio = () => {
                 <Grid item xs={12} sm={3}>
                   <TextField
                     fullWidth
-                    label={formData.kategorie === DEKO ? 'Gewicht (g, optional)' : 'Gewicht (g)'}
+                    label={OPTIONAL_WEIGHT_CATEGORIES.includes(formData.kategorie) ? 'Gewicht (g, optional)' : 'Gewicht (g)'}
                     name="gramm"
                     type="number"
                     value={formData.gramm}
                     onChange={handleInputChange}
-                    required={formData.kategorie !== DEKO}
+                    required={!OPTIONAL_WEIGHT_CATEGORIES.includes(formData.kategorie)}
                     inputProps={{ min: 1 }}
-                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Optional – Gewicht des fertigen Stücks in Gramm' : 'Gewicht in Gramm'}
+                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Optional – Gewicht des fertigen Stücks in Gramm' : formData.kategorie === BILDER ? 'Optional – Gewicht inkl. Rahmen (für den Versand)' : 'Gewicht in Gramm'}
                   />
                 </Grid>
 
@@ -2409,6 +2456,169 @@ const AdminPortfolio = () => {
               </>
             )}
 
+            {/* Bild-spezifische Felder */}
+            {formData.kategorie === BILDER && (
+              <>
+                <Grid item xs={12}>
+                  <Typography variant="h6" sx={{ mt: 2, mb: 1, fontWeight: 'bold' }}>
+                    Bild-Details
+                  </Typography>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <FormControl fullWidth>
+                    <InputLabel>Art</InputLabel>
+                    <Select name="bildDetails.bildart" value={formData.bildDetails?.bildart || 'original'} onChange={handleInputChange} label="Art">
+                      <MenuItem value="original">Original (Unikat)</MenuItem>
+                      <MenuItem value="druck">Druck / Reproduktion</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Technik"
+                    name="bildDetails.technik"
+                    value={formData.bildDetails?.technik || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 100 }}
+                    helperText="z. B. Acryl, Aquarell, Mischtechnik, Fine-Art-Druck"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Malgrund / Material"
+                    name="bildDetails.untergrund"
+                    value={formData.bildDetails?.untergrund || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 100 }}
+                    helperText="z. B. Leinwand auf Keilrahmen, Aquarellpapier 300 g/m², Holz"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={formData.bildDetails?.bildart === 'druck' ? 6 : 8}>
+                  <TextField
+                    fullWidth
+                    label="Motiv"
+                    name="bildDetails.motiv"
+                    value={formData.bildDetails?.motiv || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 150 }}
+                    helperText="z. B. Mohnfeld im Sommer, abstrakt in Blautönen"
+                  />
+                </Grid>
+
+                {formData.bildDetails?.bildart === 'druck' && (
+                  <Grid item xs={12} sm={2}>
+                    <TextField
+                      fullWidth
+                      label="Auflage"
+                      name="bildDetails.auflage"
+                      value={formData.bildDetails?.auflage || ''}
+                      onChange={handleInputChange}
+                      inputProps={{ maxLength: 60 }}
+                      helperText="z. B. 1/20, offen"
+                    />
+                  </Grid>
+                )}
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Entstehungsjahr (optional)"
+                    name="bildDetails.entstehungsjahr"
+                    type="number"
+                    value={formData.bildDetails?.entstehungsjahr || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ min: 1900, max: 2100 }}
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <FormControlLabel
+                    control={<Switch checked={formData.bildDetails?.signiert === true} onChange={handleInputChange} name="bildDetails.signiert" />}
+                    label="Signiert"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <FormControlLabel
+                    control={<Switch checked={formData.bildDetails?.gerahmt === true} onChange={handleInputChange} name="bildDetails.gerahmt" />}
+                    label="Gerahmt"
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="Aufhängung"
+                    name="bildDetails.aufhaengung"
+                    value={formData.bildDetails?.aufhaengung || ''}
+                    onChange={handleInputChange}
+                    inputProps={{ maxLength: 100 }}
+                    helperText="z. B. Zackenaufhänger, Aufhängeschnur, zum Hinstellen"
+                  />
+                </Grid>
+
+                {formData.bildDetails?.gerahmt && (
+                  <>
+                    <Grid item xs={12} sm={8}>
+                      <TextField
+                        fullWidth
+                        label="Rahmen"
+                        name="bildDetails.rahmen"
+                        value={formData.bildDetails?.rahmen || ''}
+                        onChange={handleInputChange}
+                        inputProps={{ maxLength: 150 }}
+                        helperText="z. B. Holzrahmen Eiche natur, 2 cm, mit Passepartout"
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={4}>
+                      <FormControlLabel
+                        control={<Switch checked={formData.bildDetails?.mitGlas === true} onChange={handleInputChange} name="bildDetails.mitGlas" />}
+                        label="Mit Glas (ergänzt den Glasbruch-Hinweis)"
+                      />
+                    </Grid>
+                  </>
+                )}
+
+                <Grid item xs={12}>
+                  <Typography variant="subtitle1" sx={{ mt: 1, mb: 1 }}>
+                    Maße (inkl. Rahmen)
+                  </Typography>
+                </Grid>
+
+                {[['breite', 'Breite'], ['hoehe', 'Höhe'], ['laenge', 'Tiefe (optional)']].map(([key, label]) => (
+                  <Grid item xs={12} sm={4} key={key}>
+                    <TextField
+                      fullWidth
+                      label={`${label} (cm)`}
+                      name={`abmessungen.${key}`}
+                      type="number"
+                      value={formData.abmessungen?.[key] || ''}
+                      onChange={handleInputChange}
+                      inputProps={{ min: 0, step: 0.1 }}
+                    />
+                  </Grid>
+                ))}
+
+                <Grid item xs={12}>
+                  <Alert severity={formData.bildDetails?.rechteBestaetigt ? 'success' : 'warning'} sx={{ mt: 1 }}>
+                    <FormControlLabel
+                      control={<Checkbox checked={formData.bildDetails?.rechteBestaetigt === true} onChange={handleInputChange} name="bildDetails.rechteBestaetigt" />}
+                      label={BILD_RECHTE_TEXT}
+                    />
+                    <Typography variant="caption" display="block">
+                      Pflicht, bevor das Bild aktiv geschaltet werden kann (Urheberrecht, Recht am eigenen Bild, Marken- und Figurenrechte).
+                    </Typography>
+                  </Alert>
+                </Grid>
+              </>
+            )}
+
             {/* Gemeinsame Felder für alle Kategorien */}
             {formData.kategorie && (
               <>
@@ -2649,6 +2859,8 @@ const AdminPortfolio = () => {
                         ? 'z. B. Dekorations- bzw. Gebrauchsgegenstand aus dem 3D-Druck für Erwachsene'
                         : formData.kategorie === DEKO
                         ? 'z. B. Handgefertigter Dekorationsartikel für den Innenbereich'
+                        : formData.kategorie === BILDER
+                        ? 'z. B. Bild zur Dekoration trockener Innenräume'
                         : 'z. B. Dekorationsartikel für Erwachsene'
                     }
                   />
@@ -2678,6 +2890,9 @@ const AdminPortfolio = () => {
                       <MenuItem value="Geeignet für alle Altersgruppen.">
                         Alle Altersgruppen
                       </MenuItem>
+                      <MenuItem value={BILD_ZIELGRUPPE}>
+                        Dekorationsartikel für Erwachsene – kein Spielzeug
+                      </MenuItem>
                       <MenuItem value="">
                         – Keine Angabe –
                       </MenuItem>
@@ -2702,6 +2917,8 @@ const AdminPortfolio = () => {
                         ? 'z. B. Kein Spielzeug. Kleinteile – Erstickungsgefahr. Nicht lebensmittelecht. Nicht hohen Temperaturen aussetzen.'
                         : formData.kategorie === DEKO
                         ? 'Wird je nach Lichterkette automatisch ergänzt (Batterie-Hinweise); eigene Zeilen bleiben erhalten.'
+                        : formData.kategorie === BILDER
+                        ? 'Wird bei Rahmen mit Glas automatisch um den Glasbruch-Hinweis ergänzt; eigene Zeilen bleiben erhalten.'
                         : 'z. B. Nur zur äußerlichen Anwendung. Bei Kontakt mit Augen sofort mit Wasser spülen. Außerhalb der Reichweite von Kindern aufbewahren.'
                     }
                   />

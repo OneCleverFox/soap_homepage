@@ -4,7 +4,7 @@ const { calculateEffectivePrice } = require('../utils/pricing');
 // Damit nicht jedes Mal alle Produkte importiert werden müssen, merkt sich das Backend den zuletzt exportierten Stand
 // jeder Zeile und kann gezielt nur neue bzw. geänderte Produkte exportieren.
 
-const CATEGORY_LABELS = { seife: 'Seife', werkstuck: 'Werkstueck', schmuck: 'Schmuck', druck3d: '3D-Druck', deko: 'Deko-Unikat' };
+const CATEGORY_LABELS = { seife: 'Seife', werkstuck: 'Werkstueck', schmuck: 'Schmuck', druck3d: '3D-Druck', deko: 'Deko-Unikat', bilder: 'Bild' };
 const BASE_HEADERS = ['Name', 'Price', 'Tax', 'SKU', 'Barcode', 'Category', 'Description'];
 
 const sanitize = (value) => (value === null || value === undefined ? '' : String(value).replace(/\r?\n|\r/g, ' ').trim());

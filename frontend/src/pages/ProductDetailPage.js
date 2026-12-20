@@ -37,7 +37,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import toast from 'react-hot-toast';
 import LazyImage from '../components/LazyImage';
-import { DRUCK3D, DEKO, druckDetailsRows, dekoDetailsRows } from '../utils/productCategories';
+import { DRUCK3D, DEKO, BILDER, druckDetailsRows, dekoDetailsRows, bildDetailsRows } from '../utils/productCategories';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
@@ -383,12 +383,14 @@ const ProductDetailPage = () => {
             )}
 
             {/* Kategorie-spezifische Informationen */}
-            {[DRUCK3D, DEKO].includes(product.kategorie) ? (
+            {[DRUCK3D, DEKO, BILDER].includes(product.kategorie) ? (
               <>
-                {(product.kategorie === DEKO
+                {(product.kategorie === BILDER
+                  ? bildDetailsRows(product.bildDetails, product.abmessungen)
+                  : product.kategorie === DEKO
                   ? dekoDetailsRows(product.dekoDetails, product.abmessungen)
                   : druckDetailsRows(product.druckDetails, product.abmessungen))
-                  .filter((row) => ['Material', 'Farbe', 'Beleuchtung'].includes(row.label))
+                  .filter((row) => ['Material', 'Farbe', 'Beleuchtung', 'Art', 'Technik', 'Maße (B x H)', 'Maße (B x H x T)'].includes(row.label))
                   .map((row) => (
                     <Box key={row.label} display="flex" alignItems="center">
                       <Category sx={{ mr: 2, color: 'primary.main' }} />
@@ -605,6 +607,24 @@ const ProductDetailPage = () => {
               </Box>
               <Grid container spacing={2}>
                 {druckDetailsRows(product.druckDetails, product.abmessungen).map((row) => (
+                  <Grid item xs={12} sm={6} key={row.label}>
+                    <Typography variant="body2" color="text.secondary">{row.label}</Typography>
+                    <Typography fontWeight="medium">{row.value}</Typography>
+                  </Grid>
+                ))}
+              </Grid>
+            </Paper>
+          )}
+
+          {/* ── Bild-spezifische Informationen ──────────────────────────── */}
+          {product.kategorie === BILDER && (
+            <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <StoreIcon color="primary" />
+                <Typography variant="h5" fontWeight="bold">Bild-Details</Typography>
+              </Box>
+              <Grid container spacing={2}>
+                {bildDetailsRows(product.bildDetails, product.abmessungen).map((row) => (
                   <Grid item xs={12} sm={6} key={row.label}>
                     <Typography variant="body2" color="text.secondary">{row.label}</Typography>
                     <Typography fontWeight="medium">{row.value}</Typography>

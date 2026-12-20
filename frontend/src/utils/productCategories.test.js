@@ -1,4 +1,8 @@
 import {
+  BILD_GLAS_HINWEISE,
+  applyBildRahmen,
+  bildDetailsRows,
+  bildGpsrDefaults,
   LEBENSMITTEL_HINWEIS,
   composeDekoWarnhinweise,
   DEKO_BELEUCHTUNG_HINWEISE,
@@ -122,4 +126,34 @@ test('Jede Kategorie-Vorbelegung enthält den Lebensmittel-Hinweis genau einmal 
   expect(druck).toContain('Eigener Hinweis');
   const deko = composeDekoWarnhinweise(alt, { mitBeleuchtung: false }).split('\n');
   expect(deko.filter((zeile) => /Lebensmittel/.test(zeile))).toEqual([LEBENSMITTEL_HINWEIS]);
+});
+
+test('Bilder: Vorbelegung ersetzt Hinweise anderer Kategorien, Glas-Hinweis nur bei Rahmen mit Glas', () => {
+  const vonDeko = bildGpsrDefaults({ warnhinweise: [...KINDER_HINWEISE, LEBENSMITTEL_HINWEIS, 'Eigener Hinweis'].join('\n') }, { gerahmt: false });
+  expect(vonDeko.warnhinweise).not.toContain(LEBENSMITTEL_HINWEIS);
+  expect(vonDeko.warnhinweise).not.toContain(KINDER_HINWEISE[1]);
+  expect(vonDeko.warnhinweise).toContain('Eigener Hinweis');
+
+  const form = { bildDetails: { gerahmt: true, rahmen: 'Eiche', mitGlas: false }, gpsr: { warnhinweise: vonDeko.warnhinweise } };
+  const mitGlas = applyBildRahmen(form, { mitGlas: true });
+  expect(mitGlas.gpsr.warnhinweise).toContain(BILD_GLAS_HINWEISE[0]);
+  const ohneRahmen = applyBildRahmen(mitGlas, { gerahmt: false });
+  expect(ohneRahmen.bildDetails).toEqual({ gerahmt: false, rahmen: '', mitGlas: false });
+  expect(ohneRahmen.gpsr.warnhinweise).not.toContain(BILD_GLAS_HINWEISE[0]);
+});
+
+test('Bilder: Detailseite zeigt Art, Maße als Breite x Höhe und den Farbhinweis', () => {
+  const rows = bildDetailsRows(
+    { bildart: 'druck', auflage: '3/20', technik: 'Fine-Art-Druck', gerahmt: true, rahmen: 'Eiche natur', mitGlas: true, signiert: true },
+    { breite: 40, hoehe: 50, laenge: 0 }
+  );
+  expect(rows).toEqual(expect.arrayContaining([
+    { label: 'Art', value: 'Druck (3/20)' },
+    { label: 'Maße (B x H)', value: '40 x 50 cm' },
+    { label: 'Rahmen', value: 'Eiche natur, mit Glas' },
+    { label: 'Signiert', value: 'Ja, vom Künstler signiert' },
+    { label: 'Hinweis', value: 'Farben können je nach Bildschirm leicht vom Original abweichen.' }
+  ]));
+  expect(bildDetailsRows({ bildart: 'original' }, { breite: 30, hoehe: 40, laenge: 2 }).find((row) => row.label.startsWith('Maße')))
+    .toEqual({ label: 'Maße (B x H x T)', value: '30 x 40 x 2 cm' });
 });

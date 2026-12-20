@@ -78,6 +78,8 @@ function categoryLabel(category) {
       return '3D-Druck';
     case 'deko':
       return 'Deko-Unikat';
+    case 'bilder':
+      return 'Bild';
     default:
       return 'Allgemein';
   }

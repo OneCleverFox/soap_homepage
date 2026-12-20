@@ -1,16 +1,20 @@
 export const DRUCK3D = 'druck3d';
 export const DEKO = 'deko';
+export const BILDER = 'bilder';
 
 export const PRODUCT_CATEGORY_LABELS = {
   seife: 'Seife',
   werkstuck: 'Werkstück',
   schmuck: 'Schmuck',
   [DRUCK3D]: '3D-Druck',
-  [DEKO]: 'Deko-Unikat'
+  [DEKO]: 'Deko-Unikat',
+  [BILDER]: 'Bild'
 };
 
 // Kategorien mit fest eingegebenem Endpreis (keine Rezeptur-/Warenberechnung)
-export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO];
+export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO, BILDER];
+// Kategorien, bei denen das Gewicht optional ist
+export const OPTIONAL_WEIGHT_CATEGORIES = [DEKO, BILDER];
 
 // Richtwerte je Druckmaterial. Die Temperatur gilt als grobe Orientierung und lässt sich im Formular anpassen;
 // maßgeblich ist das Datenblatt des verwendeten Filaments/Harzes.
@@ -272,3 +276,108 @@ export const applyDekoBeleuchtung = (form, mitBeleuchtung) => ({
     warnhinweise: composeDekoWarnhinweise(form.gpsr?.warnhinweise, { mitBeleuchtung })
   }
 });
+
+// ── Bilder (Originale oder Drucke) ─────────────────────────────────────────────────────────
+
+export const BILD_VERWENDUNGSZWECK = 'Bild zur Dekoration trockener Innenräume (zum Aufhängen bzw. Aufstellen).';
+export const BILD_ZIELGRUPPE = 'Dekorationsartikel für Erwachsene – kein Spielzeug.';
+export const BILD_ALLGEMEINE_HINWEISE = [
+  'Kein Spielzeug.',
+  'Nur zur dekorativen Verwendung in trockenen Innenräumen bestimmt.',
+  'Vor direkter Sonneneinstrahlung, Feuchtigkeit und Hitzequellen schützen – Farben können sonst verblassen oder sich verändern.',
+  'Zum Aufhängen ein für Wand und Gewicht geeignetes Befestigungsmaterial verwenden.'
+];
+export const BILD_GLAS_HINWEISE = [
+  'Glas ist zerbrechlich – bei Bruch Verletzungsgefahr durch Scherben. Vorsichtig transportieren und aufhängen.'
+];
+export const BILD_FARBHINWEIS = 'Farben können je nach Bildschirm leicht vom Original abweichen.';
+export const BILD_RECHTE_TEXT = 'Ich besitze die Urheber- und Nutzungsrechte am Motiv (eigenes Werk oder Lizenz). Es zeigt keine erkennbaren Personen, Marken, Logos oder geschützten Figuren ohne Erlaubnis.';
+
+export const emptyBildDetails = () => ({
+  bildart: 'original',
+  technik: '',
+  untergrund: '',
+  motiv: '',
+  auflage: '',
+  entstehungsjahr: '',
+  signiert: false,
+  gerahmt: false,
+  rahmen: '',
+  mitGlas: false,
+  aufhaengung: '',
+  rechteBestaetigt: false
+});
+
+export const bildDetailsToForm = (details) => ({
+  bildart: details?.bildart === 'druck' ? 'druck' : 'original',
+  technik: details?.technik || '',
+  untergrund: details?.untergrund || '',
+  motiv: details?.motiv || '',
+  auflage: details?.auflage || '',
+  entstehungsjahr: details?.entstehungsjahr ? String(details.entstehungsjahr) : '',
+  signiert: details?.signiert === true,
+  gerahmt: details?.gerahmt === true,
+  rahmen: details?.rahmen || '',
+  mitGlas: details?.mitGlas === true,
+  aufhaengung: details?.aufhaengung || '',
+  rechteBestaetigt: details?.rechteBestaetigt === true
+});
+
+const bildartText = (details) => (details?.bildart === 'druck'
+  ? `Druck${details?.auflage ? ` (${details.auflage})` : ''}`
+  : 'Original (Unikat)');
+
+// Kurzform für Produktkarten, z. B. "Original · Acryl auf Leinwand · gerahmt".
+export const bildDetailsSummary = (details) => [
+  details?.bildart === 'druck' ? 'Druck' : 'Original',
+  [details?.technik, details?.untergrund].filter(Boolean).join(' auf '),
+  details?.gerahmt ? 'gerahmt' : ''
+].filter(Boolean).join(' · ');
+
+// Bilder: Maße als Breite x Höhe (x Tiefe); die Tiefe steht im gemeinsamen Feld "laenge" und ist optional.
+export const formatBildMasse = (abmessungen) => {
+  const [breite, hoehe, tiefe] = [abmessungen?.breite, abmessungen?.hoehe, abmessungen?.laenge].map((value) => Number(value) || 0);
+  if (!(breite > 0 && hoehe > 0)) return '';
+  return `${[breite, hoehe, ...(tiefe > 0 ? [tiefe] : [])].join(' x ')} ${abmessungen?.einheit || 'cm'}`;
+};
+
+// Zeilen für die Detailseite; nur ausgefüllte Angaben werden angezeigt.
+export const bildDetailsRows = (details, abmessungen) => [
+  { label: 'Art', value: bildartText(details) },
+  { label: 'Technik', value: details?.technik },
+  { label: 'Malgrund / Material', value: details?.untergrund },
+  { label: 'Motiv', value: details?.motiv },
+  { label: Number(abmessungen?.laenge) > 0 ? 'Maße (B x H x T)' : 'Maße (B x H)', value: formatBildMasse(abmessungen) },
+  { label: 'Rahmen', value: details?.gerahmt ? `${details?.rahmen || 'gerahmt'}${details?.mitGlas ? ', mit Glas' : ''}` : 'ungerahmt' },
+  { label: 'Aufhängung', value: details?.aufhaengung },
+  { label: 'Signiert', value: details?.signiert ? 'Ja, vom Künstler signiert' : '' },
+  { label: 'Entstehungsjahr', value: details?.entstehungsjahr ? String(details.entstehungsjahr) : '' },
+  { label: 'Hinweis', value: BILD_FARBHINWEIS }
+].filter((row) => row.value);
+
+// Setzt die automatisch verwalteten Bild-Warnhinweise neu zusammen; selbst geschriebene Zeilen bleiben erhalten.
+// Hinweise anderer Kategorien (Kinder, Lebensmittel, Batterien …) werden dabei entfernt.
+export const composeBildWarnhinweise = (current, { mitGlas }) => {
+  const managed = new Set([
+    ...managedLines(), ...DEKO_ALLGEMEINE_HINWEISE, ...DEKO_BELEUCHTUNG_HINWEISE, ...BILD_ALLGEMEINE_HINWEISE, ...BILD_GLAS_HINWEISE
+  ]);
+  const custom = String(current || '').split('\n').map((line) => line.trim()).filter((line) => line && !managed.has(line));
+  return [...BILD_ALLGEMEINE_HINWEISE, ...(mitGlas ? BILD_GLAS_HINWEISE : []), ...custom].join('\n');
+};
+
+// GPSR-Vorbelegung beim Wechsel zur Kategorie Bilder.
+export const bildGpsrDefaults = (gpsr, details) => ({
+  verwendungszweck: BILD_VERWENDUNGSZWECK,
+  zielgruppe: BILD_ZIELGRUPPE,
+  warnhinweise: composeBildWarnhinweise(gpsr?.warnhinweise, { mitGlas: details?.gerahmt === true && details?.mitGlas === true })
+});
+
+// Schalter "Gerahmt" bzw. "Mit Glas": ohne Rahmen entfallen Rahmen und Glas; der Glas-Hinweis wird ergänzt bzw. entfernt.
+export const applyBildRahmen = (form, { gerahmt = form.bildDetails?.gerahmt, mitGlas = form.bildDetails?.mitGlas } = {}) => {
+  const glas = gerahmt === true && mitGlas === true;
+  return {
+    ...form,
+    bildDetails: { ...form.bildDetails, gerahmt: gerahmt === true, mitGlas: glas, ...(gerahmt ? {} : { rahmen: '' }) },
+    gpsr: { ...form.gpsr, warnhinweise: composeBildWarnhinweise(form.gpsr?.warnhinweise, { mitGlas: glas }) }
+  };
+};

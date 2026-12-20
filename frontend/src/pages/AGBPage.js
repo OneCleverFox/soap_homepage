@@ -47,7 +47,7 @@ const AGBPage = () => {
           </Typography>
           <Typography variant="body1" paragraph>
             (1) Gegenstand des Vertrages ist der Verkauf von handgefertigten Produkten, insbesondere 3D-Drucke, 
-            gegossene Werkstücke, Lichtelemente, Plotterarbeiten, Dekorationsartikel und Schmuck.
+            gegossene Werkstücke, Lichtelemente, Plotterarbeiten, Dekorationsartikel, Bilder und Schmuck.
           </Typography>
           <Typography variant="body1" paragraph>
             (2) Bereits mit dem Einstellen des jeweiligen Produkts auf unserer Internetseite unterbreiten 
@@ -231,7 +231,7 @@ const AGBPage = () => {
           </Typography>
           <Typography variant="body1" paragraph>
             Die wesentlichen Merkmale unserer handgefertigten Produkte (3D-Drucke, gegossene Werkstücke, 
-            Lichtelemente, Plotterarbeiten, Dekorationsartikel, Schmuck) finden sich in der jeweiligen Produktbeschreibung auf unserer Website.
+            Lichtelemente, Plotterarbeiten, Dekorationsartikel, Bilder, Schmuck) finden sich in der jeweiligen Produktbeschreibung auf unserer Website.
           </Typography>
         </Box>
 

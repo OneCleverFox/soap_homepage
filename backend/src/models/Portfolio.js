@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 // Kategorien ohne Seifen-Rezeptur: Seife, Aroma, Seifenform und Verpackung sind dort nicht erforderlich
-const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d', 'deko'];
+const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder'];
 
 const portfolioSchema = new mongoose.Schema({
   name: {
@@ -30,8 +30,8 @@ const portfolioSchema = new mongoose.Schema({
   },
   gramm: {
     type: Number,
-    // Bei Deko-Unikaten ist das Gewicht optional
-    required: function() { return this.kategorie !== 'deko'; },
+    // Bei Deko-Unikaten und Bildern ist das Gewicht optional
+    required: function() { return !['deko', 'bilder'].includes(this.kategorie); },
     min: 1
   },
   // Erweiterte Konfiguration für Produkte mit zwei Rohseifen
@@ -76,7 +76,7 @@ const portfolioSchema = new mongoose.Schema({
   kategorie: {
     type: String,
     required: true,
-    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko'],
+    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder'],
     default: 'seife'
     // Index wird unten per portfolioSchema.index() definiert
   },
@@ -451,6 +451,27 @@ const portfolioSchema = new mongoose.Schema({
     }
   },
 
+  // ── Bilder (Originale oder Drucke) ── Maße, Gewicht und der feste Verkaufspreis nutzen die gemeinsamen Felder.
+  bildDetails: {
+    bildart: { type: String, enum: ['original', 'druck', ''], default: 'original' },
+    // z. B. "Acrylmalerei", "Aquarell", "Fine-Art-Druck"
+    technik: { type: String, default: '', trim: true, maxlength: 100 },
+    // Malgrund bzw. Trägermaterial, z. B. "Leinwand auf Keilrahmen", "Aquarellpapier 300 g/m²"
+    untergrund: { type: String, default: '', trim: true, maxlength: 100 },
+    motiv: { type: String, default: '', trim: true, maxlength: 150 },
+    // Nur bei Drucken, z. B. "limitiert, 1/20" oder "offene Auflage"
+    auflage: { type: String, default: '', trim: true, maxlength: 60 },
+    entstehungsjahr: { type: Number, default: null, min: 1900, max: 2100 },
+    signiert: { type: Boolean, default: false },
+    gerahmt: { type: Boolean, default: false },
+    rahmen: { type: String, default: '', trim: true, maxlength: 150 },
+    mitGlas: { type: Boolean, default: false },
+    // z. B. "Zackenaufhänger", "Aufhängeschnur", "zum Hinstellen"
+    aufhaengung: { type: String, default: '', trim: true, maxlength: 100 },
+    // Interne Bestätigung: Urheber-/Nutzungsrechte am Motiv liegen vor (Voraussetzung zum Aktivschalten)
+    rechteBestaetigt: { type: Boolean, default: false }
+  },
+
   // ── GPSR – Produktsicherheitspflichtangaben (EU) 2023/988 ────────────────────
   gpsr: {
     verwendungszweck: {
@@ -549,6 +570,15 @@ portfolioSchema.pre('save', function(next) {
     this.rohseifenKonfiguration.gewichtVerteilung.seife2Prozent = 0;
   }
   
+  next();
+});
+
+// Bilder dürfen erst für Kunden sichtbar (aktiv) sein, wenn die Rechte am Motiv bestätigt sind
+portfolioSchema.pre('validate', function(next) {
+  if (this.kategorie === 'bilder' && this.aktiv === true && this.bildDetails?.rechteBestaetigt !== true) {
+    this.invalidate('bildDetails.rechteBestaetigt',
+      'Bitte bestätigen, dass die Urheber- und Nutzungsrechte am Motiv vorliegen, bevor das Bild aktiv geschaltet wird');
+  }
   next();
 });
 

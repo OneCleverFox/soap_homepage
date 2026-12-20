@@ -279,9 +279,31 @@ test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Export fragt nach Ka
     expect(document.body.textContent).toContain('Deko-Unikate (1 neu/geändert)');
     const werkstuecke = Array.from(document.querySelectorAll('[role="dialog"] label')).find((l) => l.textContent.startsWith('Werkstücke'));
     await act(async () => { Simulate.change(werkstuecke.querySelector('input'), { target: { checked: false } }); });
-    expect(JSON.parse(localStorage.getItem('sumupExportKategorien'))).toEqual(['druck3d', 'deko', 'schmuck']);
+    expect(JSON.parse(localStorage.getItem('sumupExportKategorien'))).toEqual(['druck3d', 'deko', 'bilder', 'schmuck']);
     await act(async () => { Simulate.click(button('CSV herunterladen')); });
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen&kategorien=druck3d,deko,schmuck'), expect.any(Object));
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen&kategorien=druck3d,deko,bilder,schmuck'), expect.any(Object));
+  } finally {
+    localStorage.removeItem('sumupExportKategorien');
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('Neue Bild-Kategorie wird bei einer älteren gespeicherten SumUp-Auswahl automatisch mitgewählt', async () => {
+  localStorage.setItem('sumupExportKategorien', JSON.stringify(['druck3d', 'deko']));
+  localStorage.removeItem('sumupExportKategorienBekannt');
+  global.fetch = jest.fn((url) => Promise.resolve(String(url).includes('sumup-status')
+    ? { ok: true, json: () => Promise.resolve({ success: true, data: { neu: [], geaendert: [], entfernt: [], proKategorie: {} } }) }
+    : { json: () => Promise.resolve({ data: [] }) }));
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    await act(async () => { Simulate.click(button('SumUp: alle')); });
+    const gewaehlt = Array.from(document.querySelectorAll('[role="dialog"] label'))
+      .filter((label) => label.querySelector('input:checked')).map((label) => label.textContent.split(' (')[0]);
+    expect(gewaehlt).toEqual(['3D-Druck', 'Deko-Unikate', 'Bilder']);
   } finally {
     localStorage.removeItem('sumupExportKategorien');
     await act(async () => { root.unmount(); });
@@ -367,6 +389,52 @@ test('Sale ohne Rabatt wird nicht gespeichert, damit das Produkt sicher als Sale
     expect(portfolioAdminService.create).toHaveBeenCalledWith(expect.objectContaining({
       sale: expect.objectContaining({ isOnSale: true, discountPercent: 20 })
     }));
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test('Neues Bild: fester Preis ohne Gewicht, Glas-Hinweis per Schalter und Aktivschalten erst nach Rechtebestätigung', async () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const toggle = (name, checked) => act(async () => {
+    Simulate.change(document.querySelector(`input[name="${name}"]`), { target: { name, type: 'checkbox', checked } });
+  });
+  try {
+    await act(async () => { root.render(<AdminPortfolio />); });
+    expect(container.textContent).toContain('Bilder');
+    await act(async () => { Simulate.click(button('Neues Produkt')); });
+    await choose(0, 'Bild (Original oder Druck)');
+    expect(document.body.textContent).toContain('Bild-Details');
+    expect(field('Gewicht (g, optional)').required).toBe(false);
+    expect(field('Sicherheits- und Warnhinweise').value).toContain('trockenen Innenräumen');
+    expect(field('Sicherheits- und Warnhinweise').value).not.toContain('Nicht lebensmittelecht');
+
+    await change('Produktname', 'Mohnfeld');
+    await change('Preis (€)', '89');
+    await change('Technik', 'Acryl');
+    await change('Malgrund / Material', 'Leinwand auf Keilrahmen');
+    await change('Breite (cm)', '40');
+    await change('Höhe (cm)', '50');
+    await toggle('bildDetails.gerahmt', true);
+    await toggle('bildDetails.mitGlas', true);
+    expect(field('Sicherheits- und Warnhinweise').value).toContain('Glas ist zerbrechlich');
+    await toggle('aktiv', true);
+
+    await act(async () => { Simulate.click(button('Erstellen')); });
+    expect(portfolioAdminService.create).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Urheber- und Nutzungsrechte am Motiv vorliegen');
+
+    await toggle('bildDetails.rechteBestaetigt', true);
+    await act(async () => { Simulate.click(button('Erstellen')); });
+    expect(portfolioAdminService.create).toHaveBeenCalledTimes(1);
+    const payload = portfolioAdminService.create.mock.calls[0][0];
+    expect(payload).toEqual(expect.objectContaining({ kategorie: 'bilder', preis: '89', aktiv: true, seife: '' }));
+    expect(payload).not.toHaveProperty('gramm');
+    expect(payload.bildDetails).toEqual(expect.objectContaining({ technik: 'Acryl', gerahmt: true, mitGlas: true, rechteBestaetigt: true }));
+    expect(payload.abmessungen).toEqual(expect.objectContaining({ breite: '40', hoehe: '50' }));
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();
