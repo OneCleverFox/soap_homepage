@@ -28,6 +28,12 @@ const metaDate = (value) => {
   return date && !Number.isNaN(date.getTime()) ? `${date.toISOString().slice(0, 16)}+00:00` : '';
 };
 
+// Der Zeitraum muss bei jedem Feed-Abruf gleich bleiben – sonst wertet Meta die Artikel jedes Mal als geändert und prüft sie
+// für WhatsApp erneut. Ohne Daten gilt der Sale, bis er entfernt wird; fehlt nur ein Datum, wird ein fester Wert eingesetzt.
+const saleZeitraum = (startsAt, endsAt) => (!startsAt && !endsAt
+  ? ''
+  : `${metaDate(startsAt || '2000-01-01T00:00:00Z')}/${metaDate(endsAt || '2099-12-31T23:59:00Z')}`);
+
 function describe(product) {
   const text = plainText(product.beschreibung?.kurz) || plainText(product.beschreibung?.lang);
   const category = CATEGORY_LABELS[product.kategorie] || 'Produkt';
@@ -65,7 +71,7 @@ function productGalleryIndexes(product, sharedFingerprints) {
 }
 
 // Wandelt aktive Shop-Produkte in Feed-Zeilen um. Produkte ohne Preis oder Hauptbild lehnt Meta ab und werden übersprungen.
-function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = new Date() }) {
+function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand }) {
   const rows = [];
   const skipped = [];
   const sharedFingerprints = sharedGalleryFingerprints(products);
@@ -78,8 +84,6 @@ function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = 
     const stock = Math.max(0, Math.floor(Number(stockById.get(id)) || 0));
     const galleryIndexes = productGalleryIndexes(product, sharedFingerprints);
     const saleActive = pricing.isOnSale && pricing.effectivePrice < pricing.basePrice && pricing.effectivePrice > 0;
-    const saleStart = metaDate(pricing.startsAt || now);
-    const saleEnd = metaDate(pricing.endsAt || new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000));
     rows.push({
       id,
       title: plainText(product.name).slice(0, 200),
@@ -92,7 +96,7 @@ function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand, now = 
       additional_image_link: galleryIndexes.map((index) => `${trimSlash(apiUrl)}/api/portfolio/${id}/galerie/${index}.jpg`).join(','),
       brand,
       sale_price: saleActive ? money(pricing.effectivePrice) : '',
-      sale_price_effective_date: saleActive ? `${saleStart}/${saleEnd}` : '',
+      sale_price_effective_date: saleActive ? saleZeitraum(pricing.startsAt, pricing.endsAt) : '',
       product_type: CATEGORY_LABELS[product.kategorie] || 'Sonstiges',
       quantity_to_sell_on_facebook: String(stock),
       // Für automatisch gefilterte Sets/Kollektionen im Commerce Manager (Kategorie bzw. laufender Sale)

@@ -62,6 +62,15 @@ test('Ein laufender Sale erscheint als sale_price mit Zeitraum', () => {
   assert.equal(expired.rows[0].custom_label_1, '');
 });
 
+test('Sale ohne Start/Ende hat bei jedem Feed-Abruf denselben Zeitraum, damit Meta die Artikel nicht ständig neu prüft', () => {
+  const ohneDaten = buildMetaFeedRows([product({ preis: 20, sale: { isOnSale: true, discountPercent: 20 } })], new Map(), options);
+  assert.equal(ohneDaten.rows[0].sale_price, '16.00 EUR');
+  assert.equal(ohneDaten.rows[0].sale_price_effective_date, '');
+  const nurEnde = () => buildMetaFeedRows([product({ preis: 20, sale: { isOnSale: true, discountPercent: 20, endsAt: '2027-01-06T19:00:00Z' } })], new Map(), options).rows[0];
+  assert.equal(nurEnde().sale_price_effective_date, '2000-01-01T00:00+00:00/2027-01-06T19:00+00:00');
+  assert.equal(nurEnde().sale_price_effective_date, nurEnde().sale_price_effective_date);
+});
+
 test('Ein bei mehreren Produkten identisches Galeriebild (z. B. Gewährleistungs-Hinweis) geht nicht in den Feed', () => {
   const hinweis = '128330:QR-Hinweis';
   const mitHinweis = (id, eigenesBild) => product({
