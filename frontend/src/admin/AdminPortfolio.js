@@ -633,7 +633,7 @@ const AdminPortfolio = () => {
               `Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\n${LEBENSMITTEL_HINWEIS}\nBei Hautreaktionen oder allergischen Reaktionen sofort ablegen und ärztlichen Rat einholen.\nNicht beim Schlafen, Duschen, Baden oder Sport tragen.`,
           },
           plotter: {
-            verwendungszweck: 'Individuelle Plotterarbeit (Folienmotive auf Textilien und Produkten bzw. Plotterzeichnung) zur persönlichen Gestaltung und Dekoration.',
+            verwendungszweck: 'Individuelle Plotterarbeit zur persönlichen Gestaltung und Dekoration.',
             zielgruppe: 'Dekorationsartikel für Erwachsene – kein Spielzeug.',
             warnhinweise:
               'Kein Spielzeug.\nNur zur dekorativen Verwendung in trockenen Innenräumen bestimmt.\nVor direkter Sonneneinstrahlung und Feuchtigkeit schützen.',
@@ -641,9 +641,9 @@ const AdminPortfolio = () => {
         };
         const defaults = gpsrDefaults[processedValue];
         const plotterBeschreibung = processedValue === PLOTTER ? {
-          kurz: 'Individuelle Plotterarbeiten nach deinen Wünschen – für T-Shirts, Textilien und unsere Produkte. Dein Motiv, dein Name oder dein Spruch: einzigartig für dich gefertigt.',
-          lang: 'Bei uns wird dein Wunschmotiv zum Unikat! Mit unserem Plotter schneiden wir Schriftzüge, Namen, Sprüche und Grafiken passgenau aus Folie und bekleben damit T-Shirts, Textilien und viele unserer Produkte. So entsteht ein persönliches Geschenk oder ein individuelles Lieblingsstück, das es nur einmal gibt.\n\nDie Bilder zeigen Beispiele unserer Arbeiten. Jede Plotterarbeit fertigen wir individuell für dich an – Motiv, Farbe, Größe und Material stimmen wir gemeinsam ab. Der Preis richtet sich nach Aufwand und Umfang; bei Preis „auf Anfrage“ erstellen wir dir gerne ein unverbindliches Angebot.\n\nSchreib uns einfach über das Kontaktformular, was du dir vorstellst – wir melden uns zeitnah bei dir.',
-          anwendung: 'Textilien erst nach 24 Stunden das erste Mal waschen, auf links drehen und bei max. 30–40 °C waschen. Nicht bügeln direkt auf dem Motiv, keinen Weichspüler und keinen Trockner verwenden.'
+          kurz: 'Individuelle Plotterarbeiten nach deinen Wünschen – dein Motiv, dein Name oder dein Spruch, einzigartig für dich gefertigt.',
+          lang: 'Bei uns wird dein Wunschmotiv zum Unikat! Mit unserem Plotter fertigen wir Schriftzüge, Namen, Sprüche und Grafiken passgenau nach deinen Vorstellungen. So entsteht ein persönliches Geschenk oder ein individuelles Lieblingsstück, das es nur einmal gibt.\n\nDie Bilder zeigen Beispiele unserer Arbeiten. Jede Plotterarbeit fertigen wir individuell für dich an – Motiv, Farbe und Größe stimmen wir gemeinsam ab. Der Preis richtet sich nach Aufwand und Umfang; bei „Preis auf Anfrage“ erstellen wir dir gerne ein unverbindliches Angebot.\n\nSchreib uns einfach über das Kontaktformular, was du dir vorstellst – wir melden uns zeitnah bei dir.',
+          anwendung: 'Pflegehinweise erhältst du passend zu deiner individuellen Anfertigung.'
         } : null;
         setFormData(prev => ({
           ...prev,
