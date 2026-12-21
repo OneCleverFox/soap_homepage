@@ -211,6 +211,7 @@ test('Der Katalog-Dialog zeigt den absoluten Feed-Link für Produktion und lokal
 test('Aktive Produkte ohne Hauptbild oder Preis werden als nicht im Meta-Katalog gekennzeichnet', async () => {
   expect(metaCatalogIssues({ aktiv: true, hatHauptbild: false, preis: 5 })).toEqual(['kein Hauptbild']);
   expect(metaCatalogIssues({ aktiv: true, hatHauptbild: false, preis: 0 })).toEqual(['kein Hauptbild', 'kein Preis']);
+  expect(metaCatalogIssues({ aktiv: true, hatHauptbild: true, preis: 0, kategorie: 'plotter' })).toEqual([]);
   expect(metaCatalogIssues({ aktiv: true, hatHauptbild: true, preis: 5 })).toEqual([]);
   expect(metaCatalogIssues({ aktiv: false, hatHauptbild: false, preis: 0 })).toEqual([]);
   portfolioAdminService.getAll.mockResolvedValue({ data: [

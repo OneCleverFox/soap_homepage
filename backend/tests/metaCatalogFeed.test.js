@@ -62,6 +62,13 @@ test('Ein laufender Sale erscheint als sale_price mit Zeitraum', () => {
   assert.equal(expired.rows[0].custom_label_1, '');
 });
 
+test('Plotterarbeit ohne Preis („auf Anfrage“) geht mit 0.00 EUR in den Feed', () => {
+  const { rows, skipped } = buildMetaFeedRows([product({ _id: 'plt', kategorie: 'plotter', preis: 0 })], new Map(), options);
+  assert.deepEqual(skipped, []);
+  assert.equal(rows[0].price, '0.00 EUR');
+  assert.equal(rows[0].sale_price, '');
+});
+
 test('Sale ohne Start/Ende hat bei jedem Feed-Abruf denselben Zeitraum, damit Meta die Artikel nicht ständig neu prüft', () => {
   const ohneDaten = buildMetaFeedRows([product({ preis: 20, sale: { isOnSale: true, discountPercent: 20 } })], new Map(), options);
   assert.equal(ohneDaten.rows[0].sale_price, '16.00 EUR');

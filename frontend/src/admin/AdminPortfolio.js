@@ -87,7 +87,7 @@ export const metaCatalogIssues = (item) => {
   if (!item || item.aktiv !== true) return [];
   const issues = [];
   if (item.hatHauptbild === false) issues.push('kein Hauptbild');
-  if (!(Number(item.preis) > 0)) issues.push('kein Preis');
+  if (!(Number(item.preis) > 0) && item.kategorie !== 'plotter') issues.push('kein Preis');
   return issues;
 };
 

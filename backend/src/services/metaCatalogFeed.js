@@ -81,7 +81,8 @@ function buildMetaFeedRows(products, stockById, { shopUrl, apiUrl, brand }) {
     const id = String(product._id);
     const pricing = calculateEffectivePrice(product);
     if (product.aktiv !== true) continue;
-    if (!(pricing.basePrice > 0)) { skipped.push({ id, name: product.name, reason: 'Kein Preis' }); continue; }
+    // Plotterarbeiten „auf Anfrage“ gehen mit Preis 0.00 EUR in den Feed (Meta verlangt einen Preiswert)
+    if (!(pricing.basePrice > 0) && product.kategorie !== 'plotter') { skipped.push({ id, name: product.name, reason: 'Kein Preis' }); continue; }
     if (!hasMainImage(product)) { skipped.push({ id, name: product.name, reason: 'Kein Hauptbild' }); continue; }
     const stock = Math.max(0, Math.floor(Number(stockById.get(id)) || 0));
     const galleryIndexes = productGalleryIndexes(product, sharedFingerprints);
