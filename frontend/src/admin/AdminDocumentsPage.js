@@ -45,6 +45,7 @@ const formatGroups = (groups = []) => {
     deko: 'Deko-Unikate',
     bilder: 'Bilder',
     plotter: 'Plotterarbeiten'
+  };
 
   const valid = (Array.isArray(groups) ? groups : []).filter(Boolean);
   if (valid.length === 0) return '-';
