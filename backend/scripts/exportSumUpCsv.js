@@ -80,6 +80,8 @@ function categoryLabel(category) {
       return 'Deko-Unikat';
     case 'bilder':
       return 'Bild';
+    case 'plotter':
+      return 'Plotterarbeit';
     default:
       return 'Allgemein';
   }

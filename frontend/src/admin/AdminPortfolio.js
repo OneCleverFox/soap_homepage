@@ -103,6 +103,7 @@ const SUMUP_KATEGORIEN = [
   { id: 'druck3d', label: '3D-Druck' },
   { id: 'deko', label: 'Deko-Unikate' },
   { id: 'bilder', label: 'Bilder' },
+  { id: 'plotter', label: 'Plotterarbeiten' },
   { id: 'schmuck', label: 'Schmuck' },
   { id: 'seife', label: 'Seifen' }
 ];
@@ -110,6 +111,7 @@ import {
   DRUCK3D,
   DEKO,
   BILDER,
+  PLOTTER,
   LEBENSMITTEL_HINWEIS,
   FIXED_PRICE_CATEGORIES,
   OPTIONAL_WEIGHT_CATEGORIES,
@@ -295,6 +297,12 @@ const AdminPortfolio = () => {
       { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
       { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
     ],
+    plotter: [
+      { key: 'gpsr_konformitaetsblatt', label: 'GPSR – Produktsicherheits- & Konformitaetsblatt', required: true },
+      { key: 'gpsr_risikoanalyse_art9', label: 'GPSR – Interne Risikoanalyse (Art. 9)', required: true },
+      { key: 'lieferanten_dokumentencheck', label: 'Lieferanten-Dokumentencheck (REACH/GPSR)', required: true },
+      { key: 'rueckverfolgbarkeitsregister', label: 'Rueckverfolgbarkeitsregister (Chargen / Komponenten)', required: true }
+    ],
     kosmetik: [
       { key: 'pif_kosmetik', label: 'PIF – Nachweis der Produktinformationen (Kosmetik)', required: true },
       { key: 'cpsr_kosmetik', label: 'CPSR – Kosmetik-Sicherheitsbericht', required: true },
@@ -332,7 +340,8 @@ const AdminPortfolio = () => {
     { id: 'schmuck', label: 'Schmuck', icon: Category },
     { id: DRUCK3D, label: '3D-Druck', icon: Category },
     { id: DEKO, label: 'Deko-Unikate', icon: Category },
-    { id: BILDER, label: 'Bilder', icon: Category }
+    { id: BILDER, label: 'Bilder', icon: Category },
+    { id: PLOTTER, label: 'Plotterarbeiten', icon: Category }
   ];
 
   // Initialwerte für Formular
@@ -623,6 +632,12 @@ const AdminPortfolio = () => {
             warnhinweise:
               `Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\n${LEBENSMITTEL_HINWEIS}\nBei Hautreaktionen oder allergischen Reaktionen sofort ablegen und ärztlichen Rat einholen.\nNicht beim Schlafen, Duschen, Baden oder Sport tragen.`,
           },
+          plotter: {
+            verwendungszweck: 'Individuelle Plotterarbeit (z. B. Zeichnung oder Grafik auf Papier) zur Dekoration trockener Innenräume.',
+            zielgruppe: 'Dekorationsartikel für Erwachsene – kein Spielzeug.',
+            warnhinweise:
+              'Kein Spielzeug.\nNur zur dekorativen Verwendung in trockenen Innenräumen bestimmt.\nVor direkter Sonneneinstrahlung und Feuchtigkeit schützen.',
+          },
         };
         const defaults = gpsrDefaults[processedValue];
         setFormData(prev => ({
@@ -828,7 +843,7 @@ const AdminPortfolio = () => {
       }
       
       if (FIXED_PRICE_CATEGORIES.includes(formData.kategorie) && !(Number(String(submitData.preis).replace(',', '.')) > 0)) {
-        setError(`Bitte für das ${{ [DEKO]: 'Deko-Unikat', [BILDER]: 'Bild' }[formData.kategorie] || '3D-Druck-Produkt'} einen Verkaufspreis größer 0 angeben.`);
+        setError(`Bitte für das ${{ [DEKO]: 'Deko-Unikat', [BILDER]: 'Bild', [PLOTTER]: 'Plotterarbeit' }[formData.kategorie] || '3D-Druck-Produkt'} einen Verkaufspreis größer 0 angeben.`);
         return;
       }
 
@@ -869,7 +884,7 @@ const AdminPortfolio = () => {
         endsAt: !!submitData.sale?.isOnSale && submitData.sale?.endsAt ? submitData.sale.endsAt : null
       };
       
-      if (['werkstuck', 'schmuck', DRUCK3D, DEKO, BILDER].includes(formData.kategorie)) {
+      if (['werkstuck', 'schmuck', DRUCK3D, DEKO, BILDER, PLOTTER].includes(formData.kategorie)) {
         // Für Werkstücke, Schmuck, 3D-Druck, Deko-Unikate und Bilder: Setze Seifenfelder auf leere Strings
         submitData.seife = '';
         submitData.aroma = '';
@@ -1789,6 +1804,7 @@ const AdminPortfolio = () => {
                   <MenuItem value={DRUCK3D}>3D-Druck</MenuItem>
                   <MenuItem value={DEKO}>Deko-Unikat (z. B. Holz, Lichterkette)</MenuItem>
                   <MenuItem value={BILDER}>Bild (Original oder Druck)</MenuItem>
+                  <MenuItem value={PLOTTER}>Plotterarbeit (individuell, nach Kundenwunsch)</MenuItem>
                 </Select>
                 <FormHelperText>
                   Wählen Sie zuerst die Produktkategorie. Je nach Auswahl werden unterschiedliche Felder angezeigt.
@@ -1827,7 +1843,7 @@ const AdminPortfolio = () => {
                     onChange={handleInputChange}
                     required={!OPTIONAL_WEIGHT_CATEGORIES.includes(formData.kategorie)}
                     inputProps={{ min: 1 }}
-                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Optional – Gewicht des fertigen Stücks in Gramm' : formData.kategorie === BILDER ? 'Optional – Gewicht inkl. Rahmen (für den Versand)' : 'Gewicht in Gramm'}
+                    helperText={formData.kategorie === DRUCK3D ? 'Gewicht des fertigen Drucks in Gramm' : formData.kategorie === DEKO ? 'Optional – Gewicht des fertigen Stücks in Gramm' : formData.kategorie === BILDER ? 'Optional – Gewicht inkl. Rahmen (für den Versand)' : formData.kategorie === PLOTTER ? 'Optional – Gewicht für den Versand' : 'Gewicht in Gramm'}
                   />
                 </Grid>
 

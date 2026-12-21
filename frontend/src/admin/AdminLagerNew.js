@@ -129,7 +129,7 @@ const getPortfolioImageUrl = (item) => {
 };
 
 // Kategorien ohne Rezeptur/Rohstoffabzug: Der Bestand wird direkt gebucht.
-const DIREKT_GEBUCHTE_KATEGORIEN = ['druck3d', 'deko', 'bilder', 'schmuck'];
+const DIREKT_GEBUCHTE_KATEGORIEN = ['druck3d', 'deko', 'bilder', 'plotter', 'schmuck'];
 
 const AdminLager = () => {
   const theme = useTheme();
@@ -143,7 +143,7 @@ const AdminLager = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [saving, setSaving] = useState(false);
   const [showInactiveItems, setShowInactiveItems] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false, deko: false, bilder: false, schmuck: false }); // Toggle für jede Kategorie
+  const [categoryFilter, setCategoryFilter] = useState({ seifen: false, werkstucke: false, druck3d: false, deko: false, bilder: false, plotter: false, schmuck: false }); // Toggle für jede Kategorie
   
   // Dialog States
   const [inventurDialog, setInventurDialog] = useState(false);
@@ -204,13 +204,14 @@ const AdminLager = () => {
     });
     
     // Kategorie-Filter für Fertigprodukte (Tab 0) anwenden
-    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d || categoryFilter.deko || categoryFilter.bilder || categoryFilter.schmuck)) {
+    if (activeTab === 0 && (categoryFilter.seifen || categoryFilter.werkstucke || categoryFilter.druck3d || categoryFilter.deko || categoryFilter.bilder || categoryFilter.plotter || categoryFilter.schmuck)) {
       filteredData = filteredData.filter(item => (
         (categoryFilter.seifen && item.kategorie === 'seife') ||
         (categoryFilter.werkstucke && item.kategorie === 'werkstuck') ||
         (categoryFilter.druck3d && item.kategorie === 'druck3d') ||
         (categoryFilter.deko && item.kategorie === 'deko') ||
         (categoryFilter.bilder && item.kategorie === 'bilder') ||
+        (categoryFilter.plotter && item.kategorie === 'plotter') ||
         (categoryFilter.schmuck && item.kategorie === 'schmuck')
       ));
     }
@@ -505,7 +506,7 @@ const AdminLager = () => {
   // Reset kategorie filter wenn Tab gewechselt wird
   useEffect(() => {
     if (activeTab !== 0) {
-      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false, deko: false, bilder: false, schmuck: false });
+      setCategoryFilter({ seifen: false, werkstucke: false, druck3d: false, deko: false, bilder: false, plotter: false, schmuck: false });
     }
   }, [activeTab]);
 
@@ -1678,6 +1679,7 @@ const AdminLager = () => {
             'druck3d': '3D-Druck',
             'deko': 'Deko-Unikat',
             'bilder': 'Bild',
+            'plotter': 'Plotterarbeit',
             'schmuck': 'Schmuck'
           };
           const kategorieColors = {
@@ -1686,6 +1688,7 @@ const AdminLager = () => {
             'druck3d': 'info',
             'deko': 'warning',
             'bilder': 'success',
+            'plotter': 'info',
             'schmuck': 'success'
           };
           const kategorieIcons = {
@@ -1694,6 +1697,7 @@ const AdminLager = () => {
             'druck3d': '🖨️',
             'deko': '🪵',
             'bilder': '🖼️',
+            'plotter': '✏️',
             'schmuck': '💍'
           };
           return (
@@ -2231,6 +2235,20 @@ const AdminLager = () => {
                     }}
                   >
                     🖼️ Bilder
+                  </Button>
+                  <Button
+                    variant={categoryFilter.plotter ? "contained" : "outlined"}
+                    color={categoryFilter.plotter ? "secondary" : "primary"}
+                    size="small"
+                    onClick={() => setCategoryFilter(prev => ({ ...prev, plotter: !prev.plotter }))}
+                    sx={{ 
+                      fontSize: isMobile ? '0.75rem' : '0.875rem',
+                      px: isMobile ? 1 : 2,
+                      py: isMobile ? 0.5 : 1,
+                      minWidth: 'auto'
+                    }}
+                  >
+                    ✏️ Plotterarbeiten
                   </Button>
                   <Button
                     variant={categoryFilter.schmuck ? "contained" : "outlined"}

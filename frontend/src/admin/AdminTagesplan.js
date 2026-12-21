@@ -40,7 +40,7 @@ const DRINGLICHKEIT = {
   bald: { label: 'bald', color: 'info' },
   ok: { label: 'ok', color: 'success' }
 };
-const KATEGORIE_ICON = { werkstuck: '🏺', druck3d: '🖨️', deko: '🪵', bilder: '🖼️', schmuck: '💍', seife: '🧴' };
+const KATEGORIE_ICON = { werkstuck: '🏺', druck3d: '🖨️', deko: '🪵', bilder: '🖼️', plotter: '✏️', schmuck: '💍', seife: '🧴' };
 
 const reichweiteText = (tage) => {
   if (tage === null || tage === undefined) return '–';

@@ -41,6 +41,7 @@ import {
   Print as PrintIcon,
   Lightbulb as DekoIcon,
   Image as BilderIcon,
+  Draw as PlotterIcon,
 } from "@mui/icons-material";
 import { portfolioAPI } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -51,7 +52,7 @@ import toast from "react-hot-toast";
 import LazyImage from "../components/LazyImage";
 import stockEventService from "../services/stockEventService";
 import { isCacheValid } from "../utils/cacheUtils";
-import { DRUCK3D, DEKO, BILDER, druckDetailsSummary, dekoDetailsSummary, bildDetailsSummary } from "../utils/productCategories";
+import { DRUCK3D, DEKO, BILDER, PLOTTER, druckDetailsSummary, dekoDetailsSummary, bildDetailsSummary } from "../utils/productCategories";
 
 // Überschrift, Untertitel sowie Bezeichnungen je Kategorie-Filter
 const KATEGORIE_TEXTE = {
@@ -80,13 +81,18 @@ const KATEGORIE_TEXTE = {
     untertitel: "Originale und Drucke – handgemalt bzw. selbst gestaltet",
     plural: "Bilder",
   },
+  [PLOTTER]: {
+    titel: "Plotterarbeiten",
+    untertitel: "Individuelle Plotterarbeiten – Zeichnungen und Grafiken nach Wunsch",
+    plural: "Plotterarbeiten",
+  },
 };
 
 // Seifen werden nicht mehr verkauft und bleiben nur im Admin-Bereich sichtbar.
 const isShopProduct = (product) =>
   Boolean(product?.kategorie) && product.kategorie !== "seife";
 
-const SHOP_KATEGORIEN = ["alle", DRUCK3D, "werkstuck", DEKO, BILDER, "schmuck", "sale"];
+const SHOP_KATEGORIEN = ["alle", DRUCK3D, "werkstuck", DEKO, BILDER, PLOTTER, "schmuck", "sale"];
 
 const ProductsPage = React.memo(() => {
   const navigate = useNavigate();
@@ -123,6 +129,7 @@ const ProductsPage = React.memo(() => {
     [DRUCK3D]: 0,
     [DEKO]: 0,
     [BILDER]: 0,
+    [PLOTTER]: 0,
     sale: 0,
   });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -165,6 +172,12 @@ const ProductsPage = React.memo(() => {
       label: "Bilder",
       icon: BilderIcon,
       beschreibung: "Originale und Drucke",
+    },
+    {
+      key: PLOTTER,
+      label: "Plotterarbeiten",
+      icon: PlotterIcon,
+      beschreibung: "Individuelle Plotterarbeiten nach Wunsch",
     },
     {
       key: "schmuck",
@@ -412,6 +425,7 @@ const ProductsPage = React.memo(() => {
               .length,
             [DEKO]: productsData.filter((p) => p.kategorie === DEKO).length,
             [BILDER]: productsData.filter((p) => p.kategorie === BILDER).length,
+            [PLOTTER]: productsData.filter((p) => p.kategorie === PLOTTER).length,
             sale: productsData.filter(
               (p) => Boolean(p?.sale?.isOnSale) && Number(p?.sale?.discountPercent || 0) > 0,
             ).length,
@@ -1092,6 +1106,24 @@ const ProductsPage = React.memo(() => {
                               top: 16,
                               right: 16,
                               bgcolor: "rgba(255,255,255,0.95)",
+                              fontWeight: "bold",
+                              backdropFilter: "blur(10px)",
+                            }}
+                          />
+                        );
+                      }
+
+                      // Plotterarbeit: Badge
+                      if (product.kategorie === PLOTTER) {
+                        return (
+                          <Chip
+                            label="Plotterarbeit"
+                            size="small"
+                            sx={{
+                              position: "absolute",
+                              top: 16,
+                              right: 16,
+                              bgcolor: "rgba(241,248,233,0.95)",
                               fontWeight: "bold",
                               backdropFilter: "blur(10px)",
                             }}

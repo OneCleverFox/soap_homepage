@@ -284,9 +284,9 @@ test('SumUp-Hinweis zeigt neue und geänderte Produkte; der Export fragt nach Ka
     expect(document.body.textContent).toContain('Deko-Unikate (1 neu/geändert)');
     const werkstuecke = Array.from(document.querySelectorAll('[role="dialog"] label')).find((l) => l.textContent.startsWith('Werkstücke'));
     await act(async () => { Simulate.change(werkstuecke.querySelector('input'), { target: { checked: false } }); });
-    expect(JSON.parse(localStorage.getItem('sumupExportKategorien'))).toEqual(['druck3d', 'deko', 'bilder', 'schmuck']);
+    expect(JSON.parse(localStorage.getItem('sumupExportKategorien'))).toEqual(['druck3d', 'deko', 'bilder', 'plotter', 'schmuck']);
     await act(async () => { Simulate.click(button('CSV herunterladen')); });
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen&kategorien=druck3d,deko,bilder,schmuck'), expect.any(Object));
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/admin/portfolio/export/sumup-csv?all=1&images=0&nur=aenderungen&kategorien=druck3d,deko,bilder,plotter,schmuck'), expect.any(Object));
   } finally {
     localStorage.removeItem('sumupExportKategorien');
     await act(async () => { root.unmount(); });
@@ -308,7 +308,7 @@ test('Neue Bild-Kategorie wird bei einer älteren gespeicherten SumUp-Auswahl au
     await act(async () => { Simulate.click(button('SumUp: alle')); });
     const gewaehlt = Array.from(document.querySelectorAll('[role="dialog"] label'))
       .filter((label) => label.querySelector('input:checked')).map((label) => label.textContent.split(' (')[0]);
-    expect(gewaehlt).toEqual(['3D-Druck', 'Deko-Unikate', 'Bilder']);
+    expect(gewaehlt).toEqual(['3D-Druck', 'Deko-Unikate', 'Bilder', 'Plotterarbeiten']);
   } finally {
     localStorage.removeItem('sumupExportKategorien');
     await act(async () => { root.unmount(); });

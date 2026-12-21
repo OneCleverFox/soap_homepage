@@ -7,6 +7,7 @@ const CATEGORY_PREFIX_MAP = {
   druck3d: '3DD',
   deko: 'DEK',
   bilder: 'BLD',
+  plotter: 'PLT',
   kosmetik: 'KOS'
 };
 

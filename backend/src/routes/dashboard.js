@@ -305,10 +305,11 @@ const KATEGORIE_LABELS = {
   druck3d: '3D-Druck',
   deko: 'Deko-Unikate',
   bilder: 'Bilder',
+  plotter: 'Plotterarbeiten',
   schmuck: 'Schmuck'
 };
 // Kategorien ohne Rezeptur: kein Rohstoffabzug, keine Produktionskapazitäts-Analyse
-const KATEGORIEN_OHNE_REZEPTUR = ['druck3d', 'deko', 'bilder', 'schmuck'];
+const KATEGORIEN_OHNE_REZEPTUR = ['druck3d', 'deko', 'bilder', 'plotter', 'schmuck'];
 
 // Je Kategorie: aktive Produkte, davon auf Lager, Lagerstück und Verkäufe im laufenden Jahr.
 // Verkäufe werden wie bei den Bestsellern aus den Rechnungspositionen (Status sent/paid/pending) über den

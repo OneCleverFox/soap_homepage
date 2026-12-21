@@ -43,8 +43,8 @@ const AdminDocumentSchema = new mongoose.Schema(
     },
     applicable_product_groups: {
       type: [String],
-      enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'kosmetik'],
-      default: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder']
+      enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter', 'kosmetik'],
+      default: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter']
     },
     applicability_note: {
       type: String,

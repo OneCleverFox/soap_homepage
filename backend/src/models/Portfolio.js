@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 // Kategorien ohne Seifen-Rezeptur: Seife, Aroma, Seifenform und Verpackung sind dort nicht erforderlich
-const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder'];
+const NON_SOAP_CATEGORIES = ['werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter'];
 
 const portfolioSchema = new mongoose.Schema({
   name: {
@@ -30,8 +30,8 @@ const portfolioSchema = new mongoose.Schema({
   },
   gramm: {
     type: Number,
-    // Bei Deko-Unikaten und Bildern ist das Gewicht optional
-    required: function() { return !['deko', 'bilder'].includes(this.kategorie); },
+    // Bei Deko-Unikaten, Bildern und Plotterarbeiten ist das Gewicht optional
+    required: function() { return !['deko', 'bilder', 'plotter'].includes(this.kategorie); },
     min: 1
   },
   // Erweiterte Konfiguration für Produkte mit zwei Rohseifen
@@ -76,7 +76,7 @@ const portfolioSchema = new mongoose.Schema({
   kategorie: {
     type: String,
     required: true,
-    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder'],
+    enum: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter'],
     default: 'seife'
     // Index wird unten per portfolioSchema.index() definiert
   },

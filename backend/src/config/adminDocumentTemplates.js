@@ -244,6 +244,7 @@ const PRODUCT_GROUP_OPTIONS = [
   { value: 'druck3d', label: '3D-Druck' },
   { value: 'deko', label: 'Deko-Unikate' },
   { value: 'bilder', label: 'Bilder' },
+  { value: 'plotter', label: 'Plotterarbeiten' },
   { value: 'kosmetik', label: 'Kosmetik-Produkte' }
 ];
 
@@ -264,7 +265,7 @@ const PRODUCT_FAMILIES = {
     id: 'gpsr',
     label: 'GPSR & Schmuck',
     description: 'Produktsicherheitsrichtlinie & REACH für Schmuck, Werkstücke, Seifen, 3D-Druck, Deko-Unikate, Bilder',
-    productGroups: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder'],
+    productGroups: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter'],
     color: '#1976d2'
   },
   kosmetik: {
@@ -278,20 +279,20 @@ const PRODUCT_FAMILIES = {
 
 // Pflicht-Matrix: Welche Dokumente sind für welche Produktgruppe Pflicht?
 const DOCUMENT_FAMILY_MATRIX = {
-  gpsr_konformitaetsblatt: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', kosmetik: 'entfällt' },
-  gpsr_risikoanalyse_art9: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', kosmetik: 'entfällt' },
-  reach_info_art33: { seife: 'pflicht', werkstuck: 'optional', schmuck: 'optional', druck3d: 'optional', deko: 'optional', bilder: 'optional', kosmetik: 'entfällt' },
-  reach_verbraucherinfo_45_tage: { seife: 'optional', werkstuck: 'optional', schmuck: 'optional', druck3d: 'optional', deko: 'optional', bilder: 'optional', kosmetik: 'entfällt' },
-  lieferanten_dokumentencheck: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', kosmetik: 'pflicht' },
-  rueckverfolgbarkeitsregister: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', kosmetik: 'pflicht' },
-  beschwerde_vorfallregister: { seife: 'optional', werkstuck: 'optional', schmuck: 'optional', druck3d: 'optional', deko: 'optional', bilder: 'optional', kosmetik: 'optional' },
-  webshop_compliance_schmuck: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'optional', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'entfällt' },
-  pif_kosmetik: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'pflicht' },
-  cpsr_kosmetik: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'pflicht' },
-  cpnp_kosmetik: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'pflicht' },
-  gmp_kosmetik_check: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'pflicht' },
-  kosmetik_etiketten_check: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'pflicht' },
-  vigilanz_unerwuenschte_wirkungen: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', kosmetik: 'optional' }
+  gpsr_konformitaetsblatt: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', plotter: 'pflicht', kosmetik: 'entfällt' },
+  gpsr_risikoanalyse_art9: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', plotter: 'pflicht', kosmetik: 'entfällt' },
+  reach_info_art33: { seife: 'pflicht', werkstuck: 'optional', schmuck: 'optional', druck3d: 'optional', deko: 'optional', bilder: 'optional', plotter: 'optional', kosmetik: 'entfällt' },
+  reach_verbraucherinfo_45_tage: { seife: 'optional', werkstuck: 'optional', schmuck: 'optional', druck3d: 'optional', deko: 'optional', bilder: 'optional', plotter: 'optional', kosmetik: 'entfällt' },
+  lieferanten_dokumentencheck: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', plotter: 'pflicht', kosmetik: 'pflicht' },
+  rueckverfolgbarkeitsregister: { seife: 'pflicht', werkstuck: 'pflicht', schmuck: 'pflicht', druck3d: 'pflicht', deko: 'pflicht', bilder: 'pflicht', plotter: 'pflicht', kosmetik: 'pflicht' },
+  beschwerde_vorfallregister: { seife: 'optional', werkstuck: 'optional', schmuck: 'optional', druck3d: 'optional', deko: 'optional', bilder: 'optional', plotter: 'optional', kosmetik: 'optional' },
+  webshop_compliance_schmuck: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'optional', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'entfällt' },
+  pif_kosmetik: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'pflicht' },
+  cpsr_kosmetik: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'pflicht' },
+  cpnp_kosmetik: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'pflicht' },
+  gmp_kosmetik_check: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'pflicht' },
+  kosmetik_etiketten_check: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'pflicht' },
+  vigilanz_unerwuenschte_wirkungen: { seife: 'entfällt', werkstuck: 'entfällt', schmuck: 'entfällt', druck3d: 'entfällt', deko: 'entfällt', bilder: 'entfällt', plotter: 'entfällt', kosmetik: 'optional' }
 };
 
 const COMMON_SECTIONS = [
@@ -304,7 +305,7 @@ const COMMON_SECTIONS = [
         label: 'Anzuwenden fuer Produktgruppen',
         type: 'multiselect',
         options: PRODUCT_GROUP_OPTIONS,
-        value: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder']
+        value: ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter']
       },
       { key: 'anwendungsbereich_hinweis', label: 'Hinweis zur Anwendbarkeit', type: 'textarea', value: 'Nur anwenden, soweit fuer die jeweilige Produktgruppe erforderlich.' }
     ]
@@ -632,12 +633,12 @@ function getTemplateDefinition(documentType) {
     title,
     sections,
     legal_guardrail: LEGAL_GUARDRAIL,
-    default_product_groups: DEFAULT_PRODUCT_GROUPS_BY_TYPE[documentType] || ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder']
+    default_product_groups: DEFAULT_PRODUCT_GROUPS_BY_TYPE[documentType] || ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter']
   };
 }
 
 function getDefaultProductGroups(documentType) {
-  return DEFAULT_PRODUCT_GROUPS_BY_TYPE[documentType] || ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder'];
+  return DEFAULT_PRODUCT_GROUPS_BY_TYPE[documentType] || ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter'];
 }
 
 module.exports = {

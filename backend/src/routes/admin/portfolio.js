@@ -221,7 +221,7 @@ router.get('/', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-price-list', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
@@ -229,10 +229,11 @@ router.post('/export-price-list', async (req, res) => {
       druck3d: '3D-Druck',
       deko: 'Deko-Unikate',
       bilder: 'Bilder',
+      plotter: 'Plotterarbeiten',
       serviceleistungen: 'Service & Leistungen',
       kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories
@@ -444,7 +445,7 @@ router.post('/export-price-list', async (req, res) => {
 // @access  Private (Admin only)
 router.post('/export-margin-report', async (req, res) => {
   try {
-    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer']);
+    const validCategories = new Set(['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter', 'serviceleistungen', 'kerzenzubehoer']);
     const categoryLabels = {
       seife: 'Seifen',
       werkstuck: 'Werkstücke',
@@ -452,10 +453,11 @@ router.post('/export-margin-report', async (req, res) => {
       druck3d: '3D-Druck',
       deko: 'Deko-Unikate',
       bilder: 'Bilder',
+      plotter: 'Plotterarbeiten',
       serviceleistungen: 'Service & Leistungen',
       kerzenzubehoer: 'Kerzenzubehör'
     };
-    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'serviceleistungen', 'kerzenzubehoer'];
+    const categoryOrder = ['seife', 'werkstuck', 'schmuck', 'druck3d', 'deko', 'bilder', 'plotter', 'serviceleistungen', 'kerzenzubehoer'];
 
     const requestedCategories = Array.isArray(req.body?.categories)
       ? req.body.categories

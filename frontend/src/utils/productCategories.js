@@ -1,6 +1,7 @@
 export const DRUCK3D = 'druck3d';
 export const DEKO = 'deko';
 export const BILDER = 'bilder';
+export const PLOTTER = 'plotter';
 
 export const PRODUCT_CATEGORY_LABELS = {
   seife: 'Seife',
@@ -8,13 +9,14 @@ export const PRODUCT_CATEGORY_LABELS = {
   schmuck: 'Schmuck',
   [DRUCK3D]: '3D-Druck',
   [DEKO]: 'Deko-Unikat',
-  [BILDER]: 'Bild'
+  [BILDER]: 'Bild',
+  [PLOTTER]: 'Plotterarbeit'
 };
 
 // Kategorien mit fest eingegebenem Endpreis (keine Rezeptur-/Warenberechnung)
-export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO, BILDER];
+export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO, BILDER, PLOTTER];
 // Kategorien, bei denen das Gewicht optional ist
-export const OPTIONAL_WEIGHT_CATEGORIES = [DEKO, BILDER];
+export const OPTIONAL_WEIGHT_CATEGORIES = [DEKO, BILDER, PLOTTER];
 
 // Richtwerte je Druckmaterial. Die Temperatur gilt als grobe Orientierung und lässt sich im Formular anpassen;
 // maßgeblich ist das Datenblatt des verwendeten Filaments/Harzes.

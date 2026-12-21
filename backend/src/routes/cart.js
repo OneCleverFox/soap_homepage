@@ -63,6 +63,9 @@ const normalizeCartCategory = (category) => {
   if (normalized === 'bilder') {
     return 'bilder';
   }
+  if (normalized === 'plotter') {
+    return 'plotter';
+  }
   return 'seife';
 };
 

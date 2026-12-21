@@ -43,8 +43,8 @@ const formatGroups = (groups = []) => {
     schmuck: 'Schmuck',
     druck3d: '3D-Druck',
     deko: 'Deko-Unikate',
-    bilder: 'Bilder'
-  };
+    bilder: 'Bilder',
+    plotter: 'Plotterarbeiten'
 
   const valid = (Array.isArray(groups) ? groups : []).filter(Boolean);
   if (valid.length === 0) return '-';
@@ -218,6 +218,7 @@ const AdminDocumentsPage = () => {
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#e1f5fe' }}>🖨️ 3D-Druck</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#efebe9' }}>🪵 Deko-Unikate</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#e8eaf6' }}>🖼️ Bilder</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#f1f8e9' }}>✏️ Plotterarbeiten</TableCell>
                   <TableCell align="center" sx={{ fontWeight: 700, backgroundColor: '#fff3e0' }}>💄 Kosmetik</TableCell>
                 </TableRow>
               </TableHead>
@@ -231,6 +232,7 @@ const AdminDocumentsPage = () => {
                     druck3d: type.matrixStatus?.druck3d || 'entfällt',
                     deko: type.matrixStatus?.deko || 'entfällt',
                     bilder: type.matrixStatus?.bilder || 'entfällt',
+                    plotter: type.matrixStatus?.plotter || 'entfällt',
                     kosmetik: type.matrixStatus?.kosmetik || 'entfällt'
                   };
                   
@@ -302,6 +304,15 @@ const AdminDocumentsPage = () => {
                         }}
                       >
                         {getCellLabel(matrix.bilder)}
+                      </TableCell>
+                      <TableCell
+                        align="center"
+                        sx={{
+                          backgroundColor: getCellColor(matrix.plotter),
+                          fontWeight: matrix.plotter === 'pflicht' ? 700 : 500
+                        }}
+                      >
+                        {getCellLabel(matrix.plotter)}
                       </TableCell>
                       <TableCell
                         align="center"

@@ -6,7 +6,8 @@ const CATEGORY_LABELS = {
   schmuck: 'Schmuck',
   druck3d: '3D-Druck',
   deko: 'Deko-Unikat',
-  bilder: 'Bild'
+  bilder: 'Bild',
+  plotter: 'Plotterarbeit'
 };
 
 // Spaltenreihenfolge des Meta-Katalog-Feeds (Commerce Manager / WhatsApp Business)
