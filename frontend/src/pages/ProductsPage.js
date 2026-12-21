@@ -1403,7 +1403,7 @@ const ProductsPage = React.memo(() => {
                           color="text.secondary"
                           sx={{ textAlign: "center", fontStyle: "italic" }}
                         >
-                          Preis noch nicht festgelegt
+                          {product.kategorie === PLOTTER ? "Preis auf Anfrage" : "Preis noch nicht festgelegt"}
                         </Typography>
                       )}
                     </Box>

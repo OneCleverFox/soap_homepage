@@ -37,7 +37,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import toast from 'react-hot-toast';
 import LazyImage from '../components/LazyImage';
-import { DRUCK3D, DEKO, BILDER, druckDetailsRows, dekoDetailsRows, bildDetailsRows } from '../utils/productCategories';
+import { DRUCK3D, DEKO, BILDER, PLOTTER, druckDetailsRows, dekoDetailsRows, bildDetailsRows } from '../utils/productCategories';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
@@ -441,6 +441,21 @@ const ProductDetailPage = () => {
           </Box>
 
           <Divider sx={{ my: 3 }} />
+
+          {/* Plotterarbeiten ohne festen Preis: Preis auf Anfrage */}
+          {!(product.preis > 0) && product.kategorie === PLOTTER && (
+            <Box sx={{ mb: 3 }}>
+              <Typography variant="h5" color="primary.main" fontWeight="bold">
+                Preis auf Anfrage
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                Individuelle Plotterarbeit – der Preis richtet sich nach deinem Wunsch.
+              </Typography>
+              <Button variant="contained" onClick={() => navigate('/contact')}>
+                Jetzt anfragen
+              </Button>
+            </Box>
+          )}
 
           {/* Preis und Warenkorb-Bereich */}
           {product.preis && (

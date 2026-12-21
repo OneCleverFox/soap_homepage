@@ -14,7 +14,7 @@ export const PRODUCT_CATEGORY_LABELS = {
 };
 
 // Kategorien mit fest eingegebenem Endpreis (keine Rezeptur-/Warenberechnung)
-export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO, BILDER, PLOTTER];
+export const FIXED_PRICE_CATEGORIES = [DRUCK3D, DEKO, BILDER];
 // Kategorien, bei denen das Gewicht optional ist
 export const OPTIONAL_WEIGHT_CATEGORIES = [DEKO, BILDER, PLOTTER];
 

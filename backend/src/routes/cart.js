@@ -310,6 +310,14 @@ router.post('/add', authenticateToken, async (req, res) => {
       });
     }
 
+    // Plotterarbeiten „auf Anfrage“ (Preis 0) sind nicht bestellbar
+    if (product.kategorie === 'plotter' && !(Number(product.preis) > 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Für diese Plotterarbeit gibt es keinen festen Preis – bitte per Kontaktformular anfragen.'
+      });
+    }
+
     const kundeId = req.user.id || req.user.userId || req.user._id;
     console.log('🛒 Verwendete kundeId:', kundeId);
 

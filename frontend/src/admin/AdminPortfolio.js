@@ -633,16 +633,29 @@ const AdminPortfolio = () => {
               `Kein Spielzeug. Nicht geeignet für Kinder unter 14 Jahren.\nKleinteile – Erstickungsgefahr!\n${LEBENSMITTEL_HINWEIS}\nBei Hautreaktionen oder allergischen Reaktionen sofort ablegen und ärztlichen Rat einholen.\nNicht beim Schlafen, Duschen, Baden oder Sport tragen.`,
           },
           plotter: {
-            verwendungszweck: 'Individuelle Plotterarbeit (z. B. Zeichnung oder Grafik auf Papier) zur Dekoration trockener Innenräume.',
+            verwendungszweck: 'Individuelle Plotterarbeit (Folienmotive auf Textilien und Produkten bzw. Plotterzeichnung) zur persönlichen Gestaltung und Dekoration.',
             zielgruppe: 'Dekorationsartikel für Erwachsene – kein Spielzeug.',
             warnhinweise:
               'Kein Spielzeug.\nNur zur dekorativen Verwendung in trockenen Innenräumen bestimmt.\nVor direkter Sonneneinstrahlung und Feuchtigkeit schützen.',
           },
         };
         const defaults = gpsrDefaults[processedValue];
+        const plotterBeschreibung = processedValue === PLOTTER ? {
+          kurz: 'Individuelle Plotterarbeiten nach deinen Wünschen – für T-Shirts, Textilien und unsere Produkte. Dein Motiv, dein Name oder dein Spruch: einzigartig für dich gefertigt.',
+          lang: 'Bei uns wird dein Wunschmotiv zum Unikat! Mit unserem Plotter schneiden wir Schriftzüge, Namen, Sprüche und Grafiken passgenau aus Folie und bekleben damit T-Shirts, Textilien und viele unserer Produkte. So entsteht ein persönliches Geschenk oder ein individuelles Lieblingsstück, das es nur einmal gibt.\n\nDie Bilder zeigen Beispiele unserer Arbeiten. Jede Plotterarbeit fertigen wir individuell für dich an – Motiv, Farbe, Größe und Material stimmen wir gemeinsam ab. Der Preis richtet sich nach Aufwand und Umfang; bei Preis „auf Anfrage“ erstellen wir dir gerne ein unverbindliches Angebot.\n\nSchreib uns einfach über das Kontaktformular, was du dir vorstellst – wir melden uns zeitnah bei dir.',
+          anwendung: 'Textilien erst nach 24 Stunden das erste Mal waschen, auf links drehen und bei max. 30–40 °C waschen. Nicht bügeln direkt auf dem Motiv, keinen Weichspüler und keinen Trockner verwenden.'
+        } : null;
         setFormData(prev => ({
           ...prev,
           kategorie: processedValue,
+          ...(plotterBeschreibung ? {
+            beschreibung: {
+              ...prev.beschreibung,
+              kurz: prev.beschreibung?.kurz || plotterBeschreibung.kurz,
+              lang: prev.beschreibung?.lang || plotterBeschreibung.lang,
+              anwendung: prev.beschreibung?.anwendung || plotterBeschreibung.anwendung
+            }
+          } : {}),
           gpsr: {
             ...prev.gpsr,
             ...(processedValue === DRUCK3D
@@ -863,6 +876,11 @@ const AdminPortfolio = () => {
       if (submitData.sale?.isOnSale && !(Number(submitData.sale?.discountPercent) > 0)) {
         setError('Sale ist aktiv, aber der Rabatt steht auf 0 %. Bitte einen Rabatt größer 0 % eintragen oder „Sale aktiv“ ausschalten – sonst erscheint das Produkt weder im Shop noch im WhatsApp-/Meta-Katalog als Sale.');
         return;
+      }
+
+      // Plotterarbeit ohne Preis = „auf Anfrage“; 0 explizit senden, damit ein alter Preis überschrieben wird
+      if (formData.kategorie === PLOTTER && !(Number(String(submitData.preis).replace(',', '.')) > 0)) {
+        submitData.preis = '0';
       }
 
       // Verhindere leere Strings für numerische Werte
@@ -1855,7 +1873,7 @@ const AdminPortfolio = () => {
                     type="number"
                     value={formData.preis}
                     onChange={handleInputChange}
-                    required={formData.kategorie !== 'werkstuck'}
+                    required={formData.kategorie !== 'werkstuck' && formData.kategorie !== PLOTTER}
                     disabled={formData.kategorie === 'werkstuck'}
                     inputProps={{ 
                       min: 0, 
@@ -1865,7 +1883,9 @@ const AdminPortfolio = () => {
                     helperText={
                       formData.kategorie === 'werkstuck' 
                         ? "Wird automatisch in der Warenberechnung ermittelt"
-                        : FIXED_PRICE_CATEGORIES.includes(formData.kategorie)
+                        : formData.kategorie === PLOTTER
+                          ? "Fester Preis oder 0 / leer lassen für „Preis auf Anfrage“"
+                          : FIXED_PRICE_CATEGORIES.includes(formData.kategorie)
                           ? "Fester Endpreis für Kunden – keine Preisberechnung nötig"
                           : "Verkaufspreis"
                     }
